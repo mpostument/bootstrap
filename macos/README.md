@@ -139,7 +139,6 @@ behaviour from any other launcher.
 | `GROUP_*_CASK` | yes, unless the app is already there | yes, `brew upgrade --cask` |
 | `TAPS` | yes | n/a |
 | `TOOLS` | yes, git clone into `$HOME` | yes, `git pull --ff-only` |
-| `HELD` | no | no |
 | `MANUAL` | no | no |
 
 Formulae and casks are looked up separately, never with a bare `brew list`: the
@@ -149,11 +148,6 @@ Casks that declare `auto_updates` (VS Code, Chrome) are left to their own
 updaters — no `--greedy` — and reported as self-updating. An app in
 `/Applications` that Homebrew did not install is reported `present` and left
 alone.
-
-**`HELD`** — software another installer owns, reported and never touched. The
-macOS counterpart of `Managed` in `windows/packages.psd1`: JetBrains Toolbox
-installs and self-updates Rider and DataGrip, and the `rider`/`datagrip` casks
-would fight it, so Toolbox is in the `dev` group and the two IDEs are held.
 
 GNU make installs as `gmake`, since Homebrew will not shadow `/usr/bin/make`;
 the zsh fragment aliases `make` to it. `bat` and `fd` keep their own names here,

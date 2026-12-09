@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.6.1'
+BOOTSTRAP_VERSION='2.7.0'
 BOOTSTRAP_PLATFORM='linux'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,7 +75,7 @@ result() {
     installed|upgraded|removed|ok) colour="$C_GREEN" ;;
     would-install|would-upgrade|would-remove) colour="$C_BLUE" ;;
     failed|broken)           colour="$C_RED" ;;
-    missing|held|no-gui)     colour="$C_YELLOW" ;;
+    missing|no-gui)          colour="$C_YELLOW" ;;
     *)                       colour="$C_DIM" ;;
   esac
   printf '  %s%-14s%s%-42s %s%s%s\n' \
@@ -135,7 +135,7 @@ write_state() {   # write_state <exit-code>
 
   target="$(state_file)"
   finished="$(date +%s)"
-  for action in installed upgraded removed failed missing skipped deselected current present held no-gui; do
+  for action in installed upgraded removed failed missing skipped deselected current present no-gui; do
     count="$(action_count "$action")"
     [[ "$count" -gt 0 ]] && counts="${counts}${counts:+ }${action}=${count}"
   done
@@ -428,8 +428,8 @@ github_latest_tag() {   # github_latest_tag <owner/repo> [tag prefix]
 
   if [[ -z "${2:-}" ]]; then
     curl -fsSL "${auth[@]}" "https://api.github.com/repos/$1/releases/latest" 2>/dev/null \
-      | grep -m1 '"tag_name"' \
-      | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/' || true
+      | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+      | head -n1 || true
     return
   fi
   # A repository that releases several products has one "latest" for all of
@@ -438,7 +438,8 @@ github_latest_tag() {   # github_latest_tag <owner/repo> [tag prefix]
   curl -fsSL "${auth[@]}" "https://api.github.com/repos/$1/releases?per_page=50" 2>/dev/null \
     | grep '"tag_name"' \
     | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/' \
-    | grep -m1 -E "^${2}[0-9]+(\.[0-9]+)*\$" || true
+    | grep -E "^${2}[0-9]+(\.[0-9]+)*\$" \
+    | head -n1 || true
 }
 
 # Compares this install's own release tag against its GitHub origin's latest -
@@ -566,7 +567,7 @@ apply_bootstrap_update() {   # apply_bootstrap_update <tag>
 has_desktop() {
   local dm
   for dm in gdm3 gdm sddm lightdm lxdm xdm slim ly greetd; do
-    if dpkg-query -W -f='${Status}' "$dm" 2>/dev/null | grep -q '^install ok installed'; then
+    if grep -q '^install ok installed' < <(dpkg-query -W -f='${Status}' "$dm" 2>/dev/null); then
       DESKTOP_REASON="display manager: $dm"
       return 0
     fi
@@ -588,7 +589,7 @@ has_desktop() {
 # Package state
 
 apt_installed() {
-  dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q '^install ok installed'
+  grep -q '^install ok installed' < <(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)
 }
 
 apt_available() {
@@ -1121,7 +1122,7 @@ REQUIRED=()
 # shellcheck source=packages.conf
 source "$MANIFEST"
 
-for required in PKG_GROUPS MANUAL HELD TOOLS REPOS RELEASES ZSH_PLUGIN_REPOS \
+for required in PKG_GROUPS MANUAL TOOLS REPOS RELEASES ZSH_PLUGIN_REPOS \
                 DOTNET_ENABLED ZSH_ENABLED NERD_FONT_ENABLED CLAUDE_CODE_ENABLED \
                 ANTIGRAVITY_CLI_ENABLED MISE_ENABLED \
                 AWSCLI_ENABLED GHOSTTY_ENABLED SCHEDULE_ENABLED HISTORY_SIZE HISTORY_FILE_SIZE; do
@@ -1966,13 +1967,6 @@ if [[ "$DRY_RUN" == "no" && "$DOCTOR_ONLY" == "no" ]]; then
   fi
 fi
 
-# Held
-
-for entry in "${HELD[@]:-}"; do
-  [[ -z "$entry" ]] && continue
-  result 'held' "${entry%%:*}" "${entry#*:}"
-done
-
 if [[ "$DOCTOR_ONLY" == "yes" ]]; then
   read_selection
   run_doctor
@@ -1985,7 +1979,7 @@ selected=("${PKG_GROUPS[@]}")
 if [[ -n "$ONLY_GROUPS" ]]; then
   IFS=',' read -r -a selected <<< "$ONLY_GROUPS"
   for g in "${selected[@]}"; do
-    printf '%s\n' "${PKG_GROUPS[@]}" | grep -qx "$g" || die "unknown group: $g (try --list-groups)"
+    grep -qx "$g" < <(printf '%s\n' "${PKG_GROUPS[@]}") || die "unknown group: $g (try --list-groups)"
   done
 fi
 
@@ -2042,7 +2036,7 @@ install_flatpak() {
   # added it by hand. Added once per run, before the first install needs it.
   if [[ "$FLATHUB_CHECKED" == no ]]; then
     FLATHUB_CHECKED=yes
-    if ! flatpak remotes --columns=name 2>/dev/null | grep -qx flathub; then
+    if ! grep -qx flathub < <(flatpak remotes --columns=name 2>/dev/null); then
       if [[ "$DRY_RUN" == "yes" ]]; then
         result 'would-install' 'flathub remote' "$FLATHUB_REPO_URL"
       elif run_priv flatpak remote-add --if-not-exists flathub "$FLATHUB_REPO_URL" >/dev/null 2>&1; then
@@ -2435,8 +2429,8 @@ fi
 # `brew cleanup --prune=N` on macOS - a cached .deb is a download, and a
 # download can always be fetched again.
 #
-# Everything that would *uninstall* something is reported and never run, the
-# same line this script takes with HELD: `apt-get autoremove` is usually right
+# Everything that would *uninstall* something is reported and never run:
+# `apt-get autoremove` is usually right
 # about orphaned packages and old kernels, and "usually" is not good enough to
 # do unattended at 04:20.
 
@@ -3075,7 +3069,7 @@ ollama_version() {   # ollama_version <exe> - the client's version, or nothing
   # With no server running the answer is "client version is X"; with an older
   # server, the server's version comes first and the client's after it.
   out="$("$1" --version 2>&1 || true)"
-  if printf '%s\n' "$out" | grep -q 'client version'; then
+  if grep -q 'client version' <<< "$out"; then
     out="$(printf '%s\n' "$out" | grep 'client version')"
   fi
   printf '%s' "$out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true
@@ -3204,7 +3198,7 @@ else
     _entry="$(printf '%s' "$_entry" | tr -d '[:space:]')"
     [[ -z "$_entry" ]] && continue
     _tool="${_entry%%@*}"
-    if printf '%s\n' "$_mise_have" | grep -qx "$_tool"; then
+    if grep -qx "$_tool" <<< "$_mise_have"; then
       result 'current' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo installed)"
     elif [[ "$DRY_RUN" == "yes" ]]; then
       result 'would-install' "$_entry" "mise use -g $_entry"
@@ -3954,7 +3948,7 @@ else
   # it is in the cache.
   if [[ "$DRY_RUN" == "yes" ]]; then
     result 'would-install' 'bat cache' 'bat cache --build, if the theme is not listed'
-  elif "$_bat_bin" --list-themes 2>/dev/null | grep -qx 'Catppuccin Mocha'; then
+  elif grep -qx 'Catppuccin Mocha' < <("$_bat_bin" --list-themes 2>/dev/null); then
     result 'current' 'bat cache' 'Catppuccin Mocha is in the theme list'
   elif "$_bat_bin" cache --build >/dev/null 2>&1; then
     result 'installed' 'bat cache' 'bat cache --build'
@@ -4191,7 +4185,12 @@ else
     # `git pull` on a branch that has diverged from its upstream rebases your
     # commits onto it, instead of stopping with "Need to specify how to
     # reconcile divergent branches". autoStash below covers a dirty tree.
-    'pull.rebase=true'
+    # `merges`, not `true`: a plain rebase drops merge commits and replays
+    # what they brought in, so pulling a branch that just merged main
+    # re-applies main's commits one by one and stops on the conflicts the
+    # merge had already resolved. `merges` keeps the merge, and a branch that
+    # is only ahead of its upstream stays as it is.
+    'pull.rebase=merges'
     # rebase stashes and restores dirty work itself rather than refusing.
     'rebase.autoStash=true'
     # branch and status lists print in columns instead of one name per line.
@@ -4247,6 +4246,15 @@ else
     _have="$(git config --global --get "$_key" 2>/dev/null || true)"
     if [[ "$_have" == "$_want" ]]; then
       result 'current' "$_key" "$_want"
+    elif [[ "$_key=$_have" == 'pull.rebase=true' ]] && [[ "$DRY_RUN" == "yes" ]]; then
+      # true is what bootstrap set before merges, not a choice of yours.
+      result 'would-install' "$_key" "$_want (was $_have)"
+    elif [[ "$_key=$_have" == 'pull.rebase=true' ]]; then
+      if git config --global "$_key" "$_want"; then
+        result 'installed' "$_key" "$_want (was $_have)"
+      else
+        result 'failed' "$_key" 'git config --global failed'
+      fi
     elif [[ -n "$_have" ]]; then
       result 'present' "$_key" "$_have - left alone"
     elif [[ "$DRY_RUN" == "yes" ]]; then
@@ -4436,7 +4444,7 @@ fi
 
 phase 'Summary'
 
-for action in installed upgraded removed would-install would-upgrade would-remove failed missing no-gui held skipped deselected current present; do
+for action in installed upgraded removed would-install would-upgrade would-remove failed missing no-gui skipped deselected current present; do
   count=0
   for a in "${RESULT_ACTIONS[@]:-}"; do [[ "$a" == "$action" ]] && count=$((count + 1)); done
   [[ "$count" -gt 0 ]] && printf '  %-16s%s\n' "$action" "$count"

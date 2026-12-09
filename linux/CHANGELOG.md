@@ -15,6 +15,37 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0]
+
+### Added
+
+- **Waterfox in the `apps` group** on all three platforms: the `waterfox`
+  cask, the `net.waterfox.waterfox` flatpak and the `Waterfox.Waterfox` winget
+  package.
+
+### Changed
+
+- **`git pull` keeps merge commits**: `pull.rebase` is `merges`, not `true`. A
+  plain rebase drops a merge commit and replays the commits it brought in, so
+  pulling a branch that had just merged main (VS Code's Sync does exactly that)
+  re-applied main's commits one by one and stopped on the conflicts the merge
+  had already resolved. With `merges` the merge is kept, and a branch that is
+  only ahead of its upstream is left as it is; a diverged branch without merges
+  still rebases as before. Unlike the other git defaults, a `true` already in
+  `~/.gitconfig` is replaced, because it is the value earlier versions of this
+  script set; any other value is still left alone.
+- **tflint comes from mise** (`mise/tools.conf`), not a GitHub release
+  download, so all three platforms get it the same way. The old binary is not
+  removed: `rm ~/.local/bin/tflint`.
+- **lazygit shows diffs through delta**, the same rendering as `git diff`:
+  `git.diffRenderers` in `lazygit/config.yml`. `|` cycles to delta side by side
+  and back to git's raw diff.
+
+### Removed
+
+- **`HELD`** in `packages.conf`. It was empty on Linux and only printed a line
+  per entry.
+
 ## [2.6.1]
 
 ### Fixed

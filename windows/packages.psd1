@@ -77,7 +77,6 @@
             Name        = 'infra'
             Description = 'Configuration management and linting'
             Packages    = @(
-                'TerraformLinters.tflint'
                 'Terraform-docs.Terraform-docs'
                 'j178.Prek'
             )
@@ -139,6 +138,7 @@
             Description = 'Everyday desktop applications'
             Packages    = @(
                 'Google.Chrome'
+                'Waterfox.Waterfox'
                 'Bitwarden.Bitwarden'
                 'Bitwarden.CLI'
                 'Microsoft.PowerToys'

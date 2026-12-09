@@ -20,6 +20,32 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 - **minor** — packages added or removed, new flags, new behaviour.
 - **patch** — fixes that change nothing about how you call it.
 
+## [2.7.0]
+
+### Added
+
+- **Waterfox in the `apps` group** on all three platforms: the `waterfox`
+  cask, the `net.waterfox.waterfox` flatpak and the `Waterfox.Waterfox` winget
+  package.
+
+### Changed
+
+- **`git pull` keeps merge commits**: `pull.rebase` is `merges`, not `true`. A
+  plain rebase drops a merge commit and replays the commits it brought in, so
+  pulling a branch that had just merged main (VS Code's Sync does exactly that)
+  re-applied main's commits one by one and stopped on the conflicts the merge
+  had already resolved. With `merges` the merge is kept, and a branch that is
+  only ahead of its upstream is left as it is; a diverged branch without merges
+  still rebases as before. Unlike the other git defaults, a `true` already in
+  `~/.gitconfig` is replaced, because it is the value earlier versions of this
+  script set; any other value is still left alone.
+- **tflint comes from mise** (`mise/tools.conf`), not winget
+  (`TerraformLinters.tflint`), so all three platforms get it the same way. The
+  winget package is not removed: `winget uninstall TerraformLinters.tflint`.
+- **lazygit shows diffs through delta**, the same rendering as `git diff`:
+  `git.diffRenderers` in `lazygit/config.yml`. `|` cycles to delta side by side
+  and back to git's raw diff.
+
 ## [2.6.0]
 
 ### Changed

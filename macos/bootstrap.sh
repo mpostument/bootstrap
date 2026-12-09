@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.6.0'
+BOOTSTRAP_VERSION='2.7.0'
 BOOTSTRAP_PLATFORM='macos'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,7 +63,7 @@ result() {
     installed|upgraded|removed|ok) colour="$C_GREEN" ;;
     would-install|would-upgrade|would-remove|would-keep) colour="$C_BLUE" ;;
     failed|broken)           colour="$C_RED" ;;
-    missing|held|no-gui|kept) colour="$C_YELLOW" ;;
+    missing|no-gui|kept|outdated) colour="$C_YELLOW" ;;
     *)                       colour="$C_DIM" ;;
   esac
   printf '  %s%-14s%s%-42s %s%s%s\n' \
@@ -109,7 +109,7 @@ write_state() {   # write_state <exit-code>
   [[ "$DRY_RUN" == "no" ]] || return 0
 
   finished="$(date +%s)"
-  for action in installed upgraded removed kept failed missing skipped deselected current present held no-gui; do
+  for action in installed upgraded removed kept failed missing skipped deselected current present no-gui; do
     count="$(action_count "$action")"
     [[ "$count" -gt 0 ]] && counts="${counts}${counts:+ }${action}=${count}"
   done
@@ -391,8 +391,8 @@ github_latest_tag() {   # github_latest_tag <owner/repo>
   local -a auth=()
   [[ -n "$GITHUB_AUTH_HEADER" ]] && auth=(-H "$GITHUB_AUTH_HEADER")
   curl -fsSL "${auth[@]}" "https://api.github.com/repos/$1/releases/latest" 2>/dev/null \
-    | grep -m1 '"tag_name"' \
-    | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/' || true
+    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+    | head -n1 || true
 }
 
 # Compares this install's own release tag against its GitHub origin's latest -
@@ -1102,7 +1102,7 @@ REQUIRED=()
 # shellcheck source=packages.conf
 source "$MANIFEST"
 
-for required in PKG_GROUPS MANUAL HELD TOOLS TAPS \
+for required in PKG_GROUPS MANUAL TOOLS TAPS \
                 ZSH_ENABLED \
                 GHOSTTY_ENABLED SCHEDULE_ENABLED HISTORY_SIZE HISTORY_FILE_SIZE; do
   declare -p "$required" >/dev/null 2>&1 || die "manifest is missing \$$required: $MANIFEST"
@@ -1780,13 +1780,6 @@ if [[ "$DRY_RUN" == "no" && -x "$BREW" ]]; then
   fi
 fi
 
-# Held
-
-for entry in "${HELD[@]:-}"; do
-  [[ -z "$entry" ]] && continue
-  result 'held' "${entry%%:*}" "${entry#*:}"
-done
-
 # Taps
 
 phase 'Taps - third-party Homebrew repositories'
@@ -1799,7 +1792,7 @@ else
     [[ -z "$entry" ]] && continue
     tap_name="${entry%%:*}"
     tap_desc="${entry#*:}"
-    if printf '%s\n' "$TAPPED" | grep -qxF "$tap_name"; then
+    if grep -qxF "$tap_name" <<< "$TAPPED"; then
       result 'current' "tap: $tap_desc" "$tap_name"
     elif [[ "$DRY_RUN" == "yes" ]]; then
       result 'would-install' "tap: $tap_desc" "$tap_name"
@@ -1817,7 +1810,7 @@ selected=("${PKG_GROUPS[@]}")
 if [[ -n "$ONLY_GROUPS" ]]; then
   IFS=',' read -r -a selected <<< "$ONLY_GROUPS"
   for g in "${selected[@]}"; do
-    printf '%s\n' "${PKG_GROUPS[@]}" | grep -qx "$g" || die "unknown group: $g (try --list-groups)"
+    grep -qx "$g" < <(printf '%s\n' "${PKG_GROUPS[@]}") || die "unknown group: $g (try --list-groups)"
   done
 fi
 
@@ -1988,6 +1981,35 @@ if [[ "$SEL_EXISTS" == yes && "$RUN_INTERACTIVE" == yes && "$DRY_RUN" == no && -
   [[ "$asked" == yes && "$DRY_RUN" == no ]] && save_selection
 fi
 
+# What brew already knows is outdated, one `name newversion` per line, read
+# once here so an installed package can say so in its own group instead of
+# reading as `current` and then turning up again under Upgrades. Display only:
+# the Upgrades phase asks brew again, since installs in between can move
+# things. --verbose ends each line with the new version: `tflint (0.61.0) <
+# 0.66.0` for a formula, `datagrip (2026.2) != 2026.3` for a cask.
+outdated_versions() {   # outdated_versions --formula|--cask
+  [[ "$SKIP_UPGRADE" == "yes" ]] && return 0
+  { "$BREW" outdated --verbose "$1" 2>/dev/null || true; } | awk 'NF >= 3 { print $1, $NF }'
+}
+OUTDATED_FORMULAE="$(outdated_versions --formula)"
+OUTDATED_CASKS="$(outdated_versions --cask)"
+
+# outdated_note <name> <installed version> <list> [cask] - prints the result
+# for an installed package that brew has a newer version of, or returns 1.
+outdated_note() {
+  local name="$1" have="$2" list="$3" kind="${4:-formula}" new later
+  new="$(awk -v n="$name" '$1 == n { print $2; exit }' <<< "$list")"
+  [[ -n "$new" ]] || return 1
+  if [[ "$DRY_RUN" == "yes" ]]; then
+    later='would be upgraded below'
+  elif [[ "$kind" == cask && "$SKIP_CASK_UPGRADE" == "yes" ]]; then
+    later='not upgraded - --skip-cask-upgrade'
+  else
+    later='upgraded below'
+  fi
+  result 'outdated' "$name" "$have -> $new, $later"
+}
+
 install_formula() {
   local pkg="$1"
   if brew_formula_installed "$pkg"; then
@@ -1997,6 +2019,7 @@ install_formula() {
       result 'skipped' "$pkg" "$version"
       return
     fi
+    outdated_note "$pkg" "$version" "$OUTDATED_FORMULAE" && return
     result 'current' "$pkg" "$version"
     return
   fi
@@ -2022,7 +2045,7 @@ install_cask() {
     version="$(brew_cask_version "$token")"
     if [[ "$SKIP_UPGRADE" == "yes" ]]; then
       result 'skipped' "$token" "$version"
-    else
+    elif ! outdated_note "$token" "$version" "$OUTDATED_CASKS" cask; then
       result 'current' "$token" "$version"
     fi
     return
@@ -2095,19 +2118,8 @@ done
 
 # Upgrades
 
-# HELD is hands-off in both directions, so it is left out of what counts as
-# outdated: a bare `brew upgrade --cask` would move rider and datagrip under
-# Toolbox's feet. Upgrades name their packages for the same reason.
-held_names() {
-  local entry
-  for entry in "${HELD[@]:-}"; do
-    [[ -n "$entry" ]] && printf '%s\n' "${entry%%:*}"
-  done
-  return 0
-}
-
 brew_outdated() {
-  { "$BREW" outdated --quiet "$@" 2>/dev/null || true; } | grep -vxF -f <(held_names) || true
+  "$BREW" outdated --quiet "$@" 2>/dev/null || true
 }
 
 count_lines() {
@@ -2285,7 +2297,7 @@ else
     _entry="$(printf '%s' "$_entry" | tr -d '[:space:]')"
     [[ -z "$_entry" ]] && continue
     _tool="${_entry%%@*}"
-    if printf '%s\n' "$_mise_have" | grep -qx "$_tool"; then
+    if grep -qx "$_tool" <<< "$_mise_have"; then
       result 'current' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo installed)"
     elif [[ "$DRY_RUN" == "yes" ]]; then
       result 'would-install' "$_entry" "mise use -g $_entry"
@@ -2952,7 +2964,7 @@ else
   # it is in the cache.
   if [[ "$DRY_RUN" == "yes" ]]; then
     result 'would-install' 'bat cache' 'bat cache --build, if the theme is not listed'
-  elif bat --list-themes 2>/dev/null | grep -qx 'Catppuccin Mocha'; then
+  elif grep -qx 'Catppuccin Mocha' < <(bat --list-themes 2>/dev/null); then
     result 'current' 'bat cache' 'Catppuccin Mocha is in the theme list'
   elif bat cache --build >/dev/null 2>&1; then
     result 'installed' 'bat cache' 'bat cache --build'
@@ -3187,7 +3199,12 @@ else
     # `git pull` on a branch that has diverged from its upstream rebases your
     # commits onto it, instead of stopping with "Need to specify how to
     # reconcile divergent branches". autoStash below covers a dirty tree.
-    'pull.rebase=true'
+    # `merges`, not `true`: a plain rebase drops merge commits and replays
+    # what they brought in, so pulling a branch that just merged main
+    # re-applies main's commits one by one and stops on the conflicts the
+    # merge had already resolved. `merges` keeps the merge, and a branch that
+    # is only ahead of its upstream stays as it is.
+    'pull.rebase=merges'
     # rebase stashes and restores dirty work itself rather than refusing.
     'rebase.autoStash=true'
     # branch and status lists print in columns instead of one name per line.
@@ -3243,6 +3260,15 @@ else
     _have="$(git config --global --get "$_key" 2>/dev/null || true)"
     if [[ "$_have" == "$_want" ]]; then
       result 'current' "$_key" "$_want"
+    elif [[ "$_key=$_have" == 'pull.rebase=true' ]] && [[ "$DRY_RUN" == "yes" ]]; then
+      # true is what bootstrap set before merges, not a choice of yours.
+      result 'would-install' "$_key" "$_want (was $_have)"
+    elif [[ "$_key=$_have" == 'pull.rebase=true' ]]; then
+      if git config --global "$_key" "$_want"; then
+        result 'installed' "$_key" "$_want (was $_have)"
+      else
+        result 'failed' "$_key" 'git config --global failed'
+      fi
     elif [[ -n "$_have" ]]; then
       result 'present' "$_key" "$_have - left alone"
     elif [[ "$DRY_RUN" == "yes" ]]; then
@@ -3470,7 +3496,7 @@ fi
 
 phase 'Summary'
 
-for action in installed upgraded removed kept would-install would-upgrade would-remove would-keep failed missing no-gui held skipped deselected current present; do
+for action in installed upgraded removed kept would-install would-upgrade would-remove would-keep failed missing outdated no-gui skipped deselected current present; do
   count=0
   for a in "${RESULT_ACTIONS[@]:-}"; do [[ "$a" == "$action" ]] && count=$((count + 1)); done
   [[ "$count" -gt 0 ]] && printf '  %-16s%s\n' "$action" "$count"

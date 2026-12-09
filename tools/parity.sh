@@ -33,7 +33,7 @@ windows_cli() {
   " 2>/dev/null | tr -d '\r' | sed '/^[[:space:]]*$/d'
 }
 
-has() { printf '%s\n' "$2" | grep -qxF "$1"; }
+has() { grep -qxF "$1" <<< "$2"; }
 
 [[ -r "$TABLE" ]] || { echo "parity: cannot read $TABLE" >&2; exit 1; }
 

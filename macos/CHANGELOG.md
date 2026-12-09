@@ -15,6 +15,49 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0]
+
+### Added
+
+- **Waterfox in the `apps` group** on all three platforms: the `waterfox`
+  cask, the `net.waterfox.waterfox` flatpak and the `Waterfox.Waterfox` winget
+  package.
+
+### Changed
+
+- **`git pull` keeps merge commits**: `pull.rebase` is `merges`, not `true`. A
+  plain rebase drops a merge commit and replays the commits it brought in, so
+  pulling a branch that had just merged main (VS Code's Sync does exactly that)
+  re-applied main's commits one by one and stopped on the conflicts the merge
+  had already resolved. With `merges` the merge is kept, and a branch that is
+  only ahead of its upstream is left as it is; a diverged branch without merges
+  still rebases as before. Unlike the other git defaults, a `true` already in
+  `~/.gitconfig` is replaced, because it is the value earlier versions of this
+  script set; any other value is still left alone.
+- **tflint comes from mise** (`mise/tools.conf`), not Homebrew. homebrew-core
+  dropped the formula, so a machine that had it stayed on 0.61.0 with no
+  `brew outdated` warning, and a new Mac had nothing to install; the
+  `terraform-linters/tap` now ships only a cask, which Homebrew 6 refuses until
+  the tap is trusted. `TAPS` is empty. The old copy is not removed:
+  `brew uninstall tflint && brew untap terraform-linters/tap`.
+- **lazygit shows diffs through delta**, the same rendering as `git diff`:
+  `git.diffRenderers` in `lazygit/config.yml`. `|` cycles to delta side by side
+  and back to git's raw diff.
+- **An installed package with a newer version says so in its group**:
+  `outdated  jetbrains-toolbox  3.9.1 -> 3.10, upgraded below`, instead of
+  `current` and then turning up again under Upgrades. `current` meant only
+  "installed"; it now also means nothing newer is in Homebrew. The list is read
+  once, from `brew outdated --verbose`, and is display only - the Upgrades phase
+  still asks brew itself. `outdated` has its own line in the summary.
+
+### Removed
+
+- **`HELD`** in `packages.conf`, and the `held` lines every run printed for
+  Rider and DataGrip. Upgrades now take everything `brew outdated` lists. A
+  `rider` or `datagrip` cask still in Homebrew's records would now be upgraded
+  over JetBrains Toolbox; drop the record and keep the app with
+  `rm -rf "$(brew --caskroom)/rider" "$(brew --caskroom)/datagrip"`.
+
 ## [2.6.0]
 
 ### Changed

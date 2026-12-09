@@ -89,7 +89,7 @@ function Invoke-Native {
 # The parameters as given, for the rerun after an update.
 $script:BoundParams = @{} + $PSBoundParameters
 
-$script:BootstrapVersion = '2.6.0'
+$script:BootstrapVersion = '2.7.0'
 
 if ($ShowVersion) {
     Write-Output $script:BootstrapVersion
@@ -3184,6 +3184,11 @@ if ($SkipShell) {
         # pull.rebase: `git pull` on a branch that has diverged from its
         #   upstream rebases your commits onto it, instead of stopping with
         #   "Need to specify how to reconcile divergent branches".
+        #   `merges`, not `true`: a plain rebase drops merge commits and
+        #   replays what they brought in, so pulling a branch that just merged
+        #   main stops on the conflicts the merge had already resolved.
+        #   `merges` keeps the merge. A `true` left by an older bootstrap is
+        #   upgraded below.
         # rebase.autoStash: rebase stashes dirty work itself, rather than
         #   refusing to start.
         # column.ui: branch and status lists print in columns.
@@ -3205,7 +3210,7 @@ if ($SkipShell) {
         $gitWant.Add(@{ Key = 'push.autoSetupRemote';  Value = 'true' })
         $gitWant.Add(@{ Key = 'fetch.prune';           Value = 'true' })
         $gitWant.Add(@{ Key = 'diff.algorithm';        Value = 'histogram' })
-        $gitWant.Add(@{ Key = 'pull.rebase';           Value = 'true' })
+        $gitWant.Add(@{ Key = 'pull.rebase';           Value = 'merges' })
         $gitWant.Add(@{ Key = 'rebase.autoStash';      Value = 'true' })
         $gitWant.Add(@{ Key = 'column.ui';             Value = 'auto' })
         $gitWant.Add(@{ Key = 'merge.conflictStyle';   Value = 'zdiff3' })
@@ -3245,6 +3250,18 @@ if ($SkipShell) {
             $have = (Invoke-Native { & git config --global --get $pair.Key 2>$null })
             if ($have -eq $pair.Value) {
                 Add-Result -Group 'git' -Id $pair.Key -Action 'current' -Detail $pair.Value
+            } elseif ($pair.Key -eq 'pull.rebase' -and $have -eq 'true') {
+                # true is what bootstrap set before merges, not a choice of yours.
+                if (-not $PSCmdlet.ShouldProcess($pair.Key, 'git config --global')) {
+                    Add-Result -Group 'git' -Id $pair.Key -Action 'would-install' -Detail "$($pair.Value) (was $have)"
+                } else {
+                    & git config --global $pair.Key $pair.Value
+                    if ($LASTEXITCODE -eq 0) {
+                        Add-Result -Group 'git' -Id $pair.Key -Action 'installed' -Detail "$($pair.Value) (was $have)"
+                    } else {
+                        Add-Result -Group 'git' -Id $pair.Key -Action 'failed' -Detail 'git config --global failed'
+                    }
+                }
             } elseif ($have) {
                 Add-Result -Group 'git' -Id $pair.Key -Action 'present' -Detail "$have - left alone"
             } elseif (-not $PSCmdlet.ShouldProcess($pair.Key, 'git config --global')) {

@@ -159,7 +159,6 @@ from any other launcher.
 | `RELEASES` | yes, a static binary into `~/.local/bin` | yes, against the newest release tag |
 | `GROUP_*_UV` | yes, `uv tool install` into `~/.local/bin` | yes, `uv tool upgrade` |
 | `TOOLS` | yes, git clone into `$HOME` | yes, `git pull --ff-only` |
-| `HELD` | no | no |
 | `MANUAL` | no | no |
 
 A `REPOS` entry can push packages to this machine on every future run. Each

@@ -13,6 +13,18 @@
 # "press enter to return" pause lazygit adds by default.
 promptToReturnFromSubprocess: false
 
+git:
+  # Diffs through delta, as in `git diff` - the bootstrap makes delta git's
+  # pager on every platform. `|` cycles to the next renderer: delta side by
+  # side, then git's own raw diff. --navigate is left out on purpose, it does
+  # not work inside lazygit.
+  diffRenderers:
+    - command: delta --{{colorScheme}} --paging=never
+    - command: delta --{{colorScheme}} --paging=never --side-by-side --width={{width}}
+      name: delta side-by-side
+    - type: rawGit
+      name: default
+
 gui:
   # File-type icons in the files and commit-files panels, like eza's. Every
   # platform's bootstrap installs a Meslo Nerd Font (v3) and points the

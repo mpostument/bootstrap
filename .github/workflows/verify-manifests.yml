@@ -126,7 +126,6 @@ jobs:
             declare -n _cask="GROUP_${g}_CASK"
             for f in ${_form[@]+"${_form[@]}"}; do
               n=$(( n + 1 ))
-              case " tflint " in *" $f "*) echo "NOTE $f - from a tap, not core"; continue ;; esac
               check formula "$f" || {
                 echo "::error file=macos/packages.conf::'$f' is not a Homebrew formula (is it a cask, or does it need a tap in TAPS?)"
                 failed=1
