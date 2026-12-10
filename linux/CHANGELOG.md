@@ -15,6 +15,28 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0]
+
+### Added
+
+- **UniGetUI in the `apps` group** on all three platforms. It is in neither
+  the archive nor Flathub, so Linux installs Devolutions' own
+  `UniGetUI.linux-{x64,arm64}.deb` from the GitHub release on desktop
+  machines, and reinstalls it when a newer tag appears. macOS installs the
+  release's notarized `.app`, and Windows already had
+  `Devolutions.UniGetUI` on winget. Turn it off with `UNIGETUI_ENABLED=no`.
+  It is picked like any other package: `--select` lists it, a saved pick
+  asks about it as new on the next manual run (the daily run never installs
+  it unasked), and unticking it removes it.
+- **Suspended and background jobs in the prompt**: `$jobs` joins the
+  starship format, before the exit code. A Ctrl+Z'd editor or a `&` job shows
+  `✦`, or `✦2` for two or more; before, nothing showed one was still there.
+
+### Changed
+
+- The `python` prompt format drops `${pyenv_prefix}`, empty since mise
+  replaced pyenv.
+
 ## [2.7.0]
 
 ### Added

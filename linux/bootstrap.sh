@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.7.0'
+BOOTSTRAP_VERSION='2.8.0'
 BOOTSTRAP_PLATFORM='linux'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -824,6 +824,11 @@ load_catalog() {
       [[ -z "$pkg" ]] && continue
       CAT_GROUP+=("$g"); CAT_ID+=("${pkg%%|*}"); CAT_KIND+=(uv)
     done
+    # UniGetUI has its own phase, but it is picked like any apps package: in
+    # --select, in the new-in-the-manifest question, and removed when unticked.
+    if [[ "$g" == apps && "${UNIGETUI_ENABLED:-no}" == "yes" && -n "${UNIGETUI_REPO:-}" ]]; then
+      CAT_GROUP+=(apps); CAT_ID+=(unigetui); CAT_KIND+=(deb)
+    fi
   done
   if [[ "${#RELEASES[@]}" -gt 0 ]]; then
     MENU_GROUPS+=(releases)
@@ -1067,7 +1072,7 @@ menu_prepare() {
   for (( i = 0; i < ${#CAT_ID[@]}; i++ )); do
     if item_wanted "${CAT_ID[$i]}"; then M_ON[i]=1; else M_ON[i]=0; fi
     case "${CAT_KIND[$i]}" in
-      apt|flatpak)
+      apt|deb|flatpak)
         M_VER[i]="$(awk -v n="${CAT_ID[$i]}" '$1 == n { print $2; exit }' "$snap" 2>/dev/null || true)" ;;
       uv)
         M_VER[i]="$(awk -v n="${CAT_ID[$i]}" '$1 == n { sub(/^v/, "", $2); print $2; exit }' <<< "$uvlist" || true)" ;;
@@ -1090,7 +1095,7 @@ uninstall_item() {   # uninstall_item <catalog index>
     return 0
   fi
   case "$kind" in
-    apt)
+    apt|deb)
       extra="$(apt-get -s remove "$id" 2>/dev/null | awk -v n="$id" '/^Remv / && $2 != n { printf "%s ", $2 }' || true)"
       if [[ -n "$extra" ]]; then
         ok=no why="apt would also remove: ${extra% }"
@@ -1219,6 +1224,9 @@ if [[ "${LIST_PACKAGES:-no}" == "yes" ]]; then
   fi
   if [[ "${GHOSTTY_ENABLED:-no}" == "yes" && -n "${GHOSTTY_DEB_REPO:-}" ]]; then
     printf '  %scommunity .deb%s\n    %sghostty%s\n' "$C_CYAN" "$C_RESET" "$C_DIM" "$C_RESET"
+  fi
+  if [[ "${UNIGETUI_ENABLED:-no}" == "yes" && -n "${UNIGETUI_REPO:-}" ]]; then
+    printf '  %srelease .deb%s\n    %sunigetui%s\n' "$C_CYAN" "$C_RESET" "$C_DIM" "$C_RESET"
   fi
   echo
   exit 0
@@ -2895,6 +2903,70 @@ if [[ "${GHOSTTY_ENABLED:-no}" == "yes" && -n "${GHOSTTY_DEB_REPO:-}" ]]; then
         result 'failed' 'ghostty' "could not download or install $ghostty_url"
       fi
       rm -rf "$ghostty_tmp"
+    fi
+  fi
+fi
+
+# UniGetUI - Devolutions' .deb from the GitHub release
+
+# In neither archive nor on Flathub. The release names its assets by .NET's
+# architecture words (x64, arm64), and the package's version is the tag's.
+if [[ "${UNIGETUI_ENABLED:-no}" != "yes" || -z "${UNIGETUI_REPO:-}" ]]; then
+  phase 'UniGetUI - disabled in the manifest'
+elif ! in_list apps "${selected[@]}"; then
+  phase 'UniGetUI - the apps group is not selected'
+else
+  phase 'UniGetUI - .deb from the GitHub release'
+  unigetui_have="$(dpkg-query -W -f='${db:Status-Abbrev}|${Version}' unigetui 2>/dev/null || true)"
+  if [[ "$unigetui_have" == ii* ]]; then unigetui_have="${unigetui_have#*|}"; else unigetui_have=""; fi
+  case "$DPKG_ARCH" in
+    amd64) unigetui_arch=x64 ;;
+    arm64) unigetui_arch=arm64 ;;
+    *)     unigetui_arch="" ;;
+  esac
+
+  if [[ "$HAS_GUI" != "yes" ]]; then
+    result 'no-gui' 'unigetui' 'needs a desktop, none detected'
+  elif ! item_wanted unigetui; then
+    result 'deselected' 'unigetui' "$(deselected_reason unigetui)"
+  elif [[ -n "$unigetui_have" && "$SKIP_UPGRADE" == "yes" ]]; then
+    result 'skipped' 'unigetui' "$unigetui_have - --skip-upgrade"
+  elif [[ -z "$unigetui_arch" ]]; then
+    result 'missing' 'unigetui' "no .deb for $DPKG_ARCH"
+  else
+    unigetui_tag="$(github_latest_tag "$UNIGETUI_REPO")"
+    unigetui_want="${unigetui_tag#v}"
+    if [[ -z "$unigetui_want" ]]; then
+      if [[ -n "$unigetui_have" ]]; then
+        result 'current' 'unigetui' "$unigetui_have (could not reach the GitHub API)"
+      else
+        result 'failed' 'unigetui' "could not reach the GitHub API for $UNIGETUI_REPO"
+      fi
+    elif [[ "$unigetui_have" == "$unigetui_want" ]]; then
+      result 'current' 'unigetui' "$unigetui_have"
+    elif [[ "$DRY_RUN" == "yes" ]]; then
+      if [[ -n "$unigetui_have" ]]; then
+        result 'would-upgrade' 'unigetui' "$unigetui_have -> $unigetui_want"
+      else
+        result 'would-install' 'unigetui' "$unigetui_want"
+      fi
+    else
+      unigetui_url="https://github.com/${UNIGETUI_REPO}/releases/download/${unigetui_tag}/UniGetUI.linux-${unigetui_arch}.deb"
+      mktemp_tracked unigetui_tmp -d
+      # apt reads a local .deb as the _apt user, so it has to be world-readable.
+      chmod 0755 "$unigetui_tmp"
+      if curl -fsSL -o "$unigetui_tmp/unigetui.deb" "$unigetui_url" \
+         && chmod 0644 "$unigetui_tmp/unigetui.deb" \
+         && run_priv env DEBIAN_FRONTEND=noninteractive apt-get install "${APT_OPTS[@]}" -qq "$unigetui_tmp/unigetui.deb" >/dev/null 2>&1; then
+        if [[ -n "$unigetui_have" ]]; then
+          result 'upgraded' 'unigetui' "$unigetui_have -> $unigetui_want"
+        else
+          result 'installed' 'unigetui' "$unigetui_want"
+        fi
+      else
+        result 'failed' 'unigetui' "could not download or install $unigetui_url"
+      fi
+      rm -rf "$unigetui_tmp"
     fi
   fi
 fi

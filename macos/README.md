@@ -20,16 +20,18 @@ which reports `x86_64` on Apple silicon under Rosetta.
 1. **Preflight** — architecture and prefix, Xcode Command Line Tools, Homebrew.
 2. **Taps** — third-party Homebrew repositories from the manifest. Empty as shipped.
 3. **Package groups** — formulae and casks, GUI groups gated on `--no-gui`.
-4. **Upgrades** — `brew upgrade`, only when something is outdated.
-5. **Housekeeping** — `brew cleanup`, and the formulae `brew autoremove`
+4. **UniGetUI** — with the apps group, Devolutions' notarized `UniGetUI.app`
+   from the GitHub release into `/Applications`. There is no cask.
+5. **Upgrades** — `brew upgrade`, only when something is outdated.
+6. **Housekeeping** — `brew cleanup`, and the formulae `brew autoremove`
    would take, reported and not taken.
-6. **zsh** — Starship, completion and the Homebrew zsh plugins, plus a
+7. **zsh** — Starship, completion and the Homebrew zsh plugins, plus a
    managed `~/.zshrc.bootstrap` sourced from your own `.zshrc`.
-7. **Prompt config** — `starship.toml` from the repo root to
+8. **Prompt config** — `starship.toml` from the repo root to
    `~/.config/starship.toml`, the same file all three platforms deploy.
-8. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
+9. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
    root, the palette starship, ghostty, atuin and delta all render in.
-9. **Schedule** — a launchd agent that re-runs all of the above daily.
+10. **Schedule** — a launchd agent that re-runs all of the above daily.
     Skip with `--skip-schedule`.
 
 `pyenv`, `pyenv-virtualenv`, `tofuenv`, `nvm`, `dotnet-sdk`, `claude-code` and

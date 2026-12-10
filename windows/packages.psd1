@@ -142,9 +142,11 @@
                 'Bitwarden.Bitwarden'
                 'Bitwarden.CLI'
                 'Microsoft.PowerToys'
-                # UniGetUI through Portmaster below are Windows-only: none of the
-                # five ships a Linux or macOS build the other manifests can use.
+                # UniGetUI has no cask or flatpak: macOS and Linux install the
+                # .app and .deb from its GitHub release instead.
                 'Devolutions.UniGetUI'
+                # HWiNFO through Portmaster below are Windows-only: none of the
+                # four ships a Linux or macOS build the other manifests can use.
                 'REALiX.HWiNFO'
                 'CrystalDewWorld.CrystalDiskInfo'
                 'Klocman.BulkCrapUninstaller'

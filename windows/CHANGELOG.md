@@ -20,6 +20,22 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 - **minor** — packages added or removed, new flags, new behaviour.
 - **patch** — fixes that change nothing about how you call it.
 
+## [2.8.0]
+
+### Added
+
+- **Suspended and background jobs in the prompt**: `$jobs` joins the
+  starship format, before the exit code. A Ctrl+Z'd editor or a `&` job shows
+  `✦`, or `✦2` for two or more; before, nothing showed one was still there.
+
+### Changed
+
+- The `python` prompt format drops `${pyenv_prefix}`, empty since mise
+  replaced pyenv.
+- The comment beside `Devolutions.UniGetUI` in `packages.psd1` no longer
+  calls it Windows-only: macOS and Linux now install it from its GitHub
+  release.
+
 ## [2.7.0]
 
 ### Added

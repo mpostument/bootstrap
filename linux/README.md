@@ -41,19 +41,21 @@ none. Override with `--gui` or `--no-gui`.
 9. **Python tools** — each group's `GROUP_*_UV` entries, through `uv tool`.
 10. **Ghostty** — the community `.deb` that ghostty.org points Debian and Ubuntu
     to, on desktop machines.
-11. **Nerd Font** — Meslo, on desktop machines.
-12. **Claude Code** — Anthropic's script into `~/.local/bin`.
-13. **Antigravity CLI** — Google's script into `~/.local/bin`.
-14. **Ollama** — with the dev group, ollama.com's script into `/usr/local`,
+11. **UniGetUI** — with the apps group, Devolutions' `.deb` from the GitHub
+    release, on desktop machines. It is in neither the archive nor Flathub.
+12. **Nerd Font** — Meslo, on desktop machines.
+13. **Claude Code** — Anthropic's script into `~/.local/bin`.
+14. **Antigravity CLI** — Google's script into `~/.local/bin`.
+15. **Ollama** — with the dev group, ollama.com's script into `/usr/local`,
     with an `ollama.service` that starts at boot. Rerun only for a newer
     release, because each install downloads about 1.4 GB.
-15. **zsh** — Starship, completion and the `ZSH_PLUGIN_REPOS` checkouts,
+16. **zsh** — Starship, completion and the `ZSH_PLUGIN_REPOS` checkouts,
     plus a managed `~/.zshrc.bootstrap` sourced from your own `.zshrc`.
-16. **Prompt config** — `starship.toml` from the repo root to
+17. **Prompt config** — `starship.toml` from the repo root to
     `~/.config/starship.toml`, the same file all three platforms deploy.
-17. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
+18. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
     root, the palette starship, ghostty, atuin and delta all render in.
-18. **Schedule** — a systemd system timer that re-runs this script daily.
+19. **Schedule** — a systemd system timer that re-runs this script daily.
 
 ## Options
 

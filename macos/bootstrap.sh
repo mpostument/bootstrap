@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.7.0'
+BOOTSTRAP_VERSION='2.8.0'
 BOOTSTRAP_PLATFORM='macos'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -780,6 +780,17 @@ in_list() {   # in_list <needle> [items...]
   return 1
 }
 
+# UniGetUI's .app, installed by its own phase from the GitHub release. Its
+# version only when the bundle there is Devolutions' - one with another id is
+# not ours, so the menu shows it as not installed and never removes it.
+UNIGETUI_APP=/Applications/UniGetUI.app
+UNIGETUI_BUNDLE_ID=io.github.marticliment.unigetui
+unigetui_version() {
+  [[ -d "$UNIGETUI_APP" ]] || return 0
+  [[ "$(defaults read "$UNIGETUI_APP/Contents/Info" CFBundleIdentifier 2>/dev/null || true)" == "$UNIGETUI_BUNDLE_ID" ]] || return 0
+  defaults read "$UNIGETUI_APP/Contents/Info" CFBundleShortVersionString 2>/dev/null || true
+}
+
 load_catalog() {
   local g pkg
   CAT_GROUP=() CAT_ID=() CAT_KIND=()
@@ -794,6 +805,11 @@ load_catalog() {
       [[ -z "$pkg" ]] && continue
       CAT_GROUP+=("$g"); CAT_ID+=("$pkg"); CAT_KIND+=(cask)
     done
+    # UniGetUI has its own phase, but it is picked like any apps package: in
+    # --select, in the new-in-the-manifest question, and removed when unticked.
+    if [[ "$g" == apps && "${UNIGETUI_ENABLED:-no}" == "yes" && -n "${UNIGETUI_REPO:-}" ]]; then
+      CAT_GROUP+=(apps); CAT_ID+=(unigetui); CAT_KIND+=(app)
+    fi
   done
   return 0
 }
@@ -948,7 +964,7 @@ menu_frame() {   # menu_frame <cursor> <top> <height>
         "$C_DIM" "$MG_ON" "$MG_TOTAL" "$C_RESET" "$M_EL" "$C_RESET"
     else
       i="${ROW_REF[$r]}"
-      note=''; [[ "${CAT_KIND[$i]}" == cask ]] && note='cask'
+      case "${CAT_KIND[$i]}" in cask) note='cask' ;; app) note='release .app' ;; *) note='' ;; esac
       if is_required "${CAT_ID[$i]}"; then box='[■]'; colour="$C_YELLOW"; note='required'
       elif [[ "${M_ON[$i]}" == 1 ]]; then box='[x]'; colour="$C_GREEN"
       else box='[ ]'; colour="$C_DIM"; fi
@@ -1035,6 +1051,7 @@ menu_prepare() {
       link="$(readlink "${BREW_PREFIX}/opt/${CAT_ID[$i]##*/}" || true)"
       [[ "$link" == */Cellar/*/* ]] && M_VER[i]="${link##*/}"
     fi
+    [[ "${CAT_KIND[$i]}" == app ]] && M_VER[i]="$(unigetui_version)"
   done
   return 0
 }
@@ -1043,6 +1060,10 @@ uninstall_item() {   # uninstall_item <catalog index>
   local id="${CAT_ID[$1]}" kind="${CAT_KIND[$1]}"
   if [[ "$DRY_RUN" == yes ]]; then
     result 'would-remove' "$id" "$kind"
+    return 0
+  fi
+  if [[ "$kind" == app ]]; then
+    if rm -rf "$UNIGETUI_APP"; then result 'removed' "$id" "$UNIGETUI_APP"; else result 'failed' "$id" "could not remove $UNIGETUI_APP"; fi
     return 0
   fi
   if "$BREW" uninstall "--$kind" "$id" >"$BREW_LOG" 2>&1; then
@@ -1145,6 +1166,9 @@ if [[ "${LIST_PACKAGES:-no}" == "yes" ]]; then
     done
     unset _form _cask
   done
+  if [[ "${UNIGETUI_ENABLED:-no}" == "yes" && -n "${UNIGETUI_REPO:-}" ]]; then
+    printf '  %srelease .app%s\n    %sunigetui%s\n' "$C_CYAN" "$C_RESET" "$C_DIM" "$C_RESET"
+  fi
   echo
   exit 0
 fi
@@ -2115,6 +2139,71 @@ for group in "${selected[@]}"; do
     install_cask "$token"
   done
 done
+
+# UniGetUI - Devolutions' notarized .app from the GitHub release
+
+# No cask. The release's tar.gz holds UniGetUI.app, signed and notarized by
+# Devolutions; it is copied into /Applications, which the admin group can write
+# without sudo, so the launchd agent can update it too. An app already there
+# under another bundle id is someone else's and is left alone.
+if [[ "${UNIGETUI_ENABLED:-no}" != "yes" || -z "${UNIGETUI_REPO:-}" ]]; then
+  phase 'UniGetUI - disabled in the manifest'
+elif ! in_list apps "${selected[@]}"; then
+  phase 'UniGetUI - the apps group is not selected'
+else
+  phase 'UniGetUI - .app from the GitHub release'
+  unigetui_id="" unigetui_have="$(unigetui_version)"
+  [[ -d "$UNIGETUI_APP" ]] && unigetui_id="$(defaults read "$UNIGETUI_APP/Contents/Info" CFBundleIdentifier 2>/dev/null || true)"
+  if [[ "$ARCH" == "arm64" ]]; then unigetui_arch=arm64; else unigetui_arch=x64; fi
+
+  if [[ "$HAS_GUI" != "yes" ]]; then
+    result 'no-gui' 'unigetui' 'needs a desktop, skipped with --no-gui'
+  elif [[ -d "$UNIGETUI_APP" && "$unigetui_id" != "$UNIGETUI_BUNDLE_ID" ]]; then
+    result 'present' 'unigetui' "$UNIGETUI_APP is ${unigetui_id:-not a readable bundle}, left alone"
+  elif ! item_wanted unigetui; then
+    result 'deselected' 'unigetui' "$(deselected_reason unigetui)"
+  elif [[ -n "$unigetui_have" && "$SKIP_UPGRADE" == "yes" ]]; then
+    result 'skipped' 'unigetui' "$unigetui_have - --skip-upgrade"
+  else
+    unigetui_tag="$(github_latest_tag "$UNIGETUI_REPO")"
+    unigetui_want="${unigetui_tag#v}"
+    if [[ -z "$unigetui_want" ]]; then
+      if [[ -n "$unigetui_have" ]]; then
+        result 'current' 'unigetui' "$unigetui_have (could not reach the GitHub API)"
+      else
+        result 'failed' 'unigetui' "could not reach the GitHub API for $UNIGETUI_REPO"
+      fi
+    elif [[ "$unigetui_have" == "$unigetui_want" ]]; then
+      result 'current' 'unigetui' "$unigetui_have"
+    elif [[ "$DRY_RUN" == "yes" ]]; then
+      if [[ -n "$unigetui_have" ]]; then
+        result 'would-upgrade' 'unigetui' "$unigetui_have -> $unigetui_want"
+      else
+        result 'would-install' 'unigetui' "$unigetui_want into /Applications"
+      fi
+    else
+      unigetui_url="https://github.com/${UNIGETUI_REPO}/releases/download/${unigetui_tag}/UniGetUI.macos-${unigetui_arch}.tar.gz"
+      mktemp_tracked unigetui_tmp -d
+      # The old copy goes only once the new one is unpacked and its signature
+      # checks out, so a failed download never leaves /Applications without it.
+      if curl -fsSL -o "$unigetui_tmp/unigetui.tar.gz" "$unigetui_url" \
+         && tar -xzf "$unigetui_tmp/unigetui.tar.gz" -C "$unigetui_tmp" \
+         && [[ -d "$unigetui_tmp/UniGetUI.app" ]] \
+         && codesign --verify --deep --strict "$unigetui_tmp/UniGetUI.app" 2>/dev/null \
+         && rm -rf "$UNIGETUI_APP" \
+         && mv "$unigetui_tmp/UniGetUI.app" "$UNIGETUI_APP"; then
+        if [[ -n "$unigetui_have" ]]; then
+          result 'upgraded' 'unigetui' "$unigetui_have -> $unigetui_want"
+        else
+          result 'installed' 'unigetui' "$unigetui_want"
+        fi
+      else
+        result 'failed' 'unigetui' "could not download, verify or install $unigetui_url"
+      fi
+      rm -rf "$unigetui_tmp"
+    fi
+  fi
+fi
 
 # Upgrades
 
