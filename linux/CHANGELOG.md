@@ -15,6 +15,71 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0]
+
+### Added
+
+- **Double Commander (`doublecmd-qt`) in the `apps` group**, a two-pane file
+  manager, from apt: Flathub has none. It is Linux's counterpart of OneCommander
+  on Windows and Nimble Commander on macOS, neither of which has a Linux build.
+  Ubuntu 24.04 ships 1.1.11 and Debian trixie 1.1.22; upstream is at 1.2.12.
+
+### Changed
+
+- **VLC comes from Flathub** (`org.videolan.VLC`, 3.0.24, x86_64 and arm64),
+  not apt: Ubuntu 24.04 ships 3.0.20 and none of the security fixes since. The
+  apt copy is not removed: `sudo apt remove vlc`. mpv stays on apt.
+- **mise reads `.java-version` and `.sdkmanrc`**: `java` joins
+  `idiomatic_version_file_enable_tools` in `mise/settings.conf`, so a Java
+  project that pins its JDK the SDKMAN way gets that JDK on `cd`. The settings
+  phase leaves a value you already have alone (it reports `present`), so on a
+  machine bootstrapped before: `mise settings add
+  idiomatic_version_file_enable_tools java`.
+- **OBS, qBittorrent and the PDF viewer come from Flathub**, not apt:
+  `com.obsproject.Studio` (33.x; Ubuntu 24.04 has 30.0) and
+  `org.qbittorrent.qBittorrent` (5.x; Ubuntu 24.04 has 4.6.3), both from their
+  own projects, and **Papers** (`org.gnome.Papers`), GNOME's successor to
+  Evince, which it replaces. OBS's flatpak is x86_64-only; on arm64 it reports
+  missing. The apt copies are not removed, so each app shows twice in the menu
+  until `sudo apt remove obs-studio qbittorrent evince`. The flatpak OBS does
+  not see the apt one's scenes: copy `~/.config/obs-studio` to
+  `~/.var/app/com.obsproject.Studio/config/obs-studio` before its first start.
+- **zsh autosuggestions fall back to completion.** atuin set the strategy to
+  its own history alone, so a line nothing in history matched got no
+  suggestion; it is now `(atuin completion)`. Not for kubectl, helm, stern
+  and the cloud CLIs (`ZSH_AUTOSUGGEST_COMPLETION_IGNORE`): their completion
+  asks the cluster or the cloud API, and this would run it on every key.
+- **More fzf-tab previews**: the diff of a file for `git add`, `diff` and
+  `restore`, the recent log of a branch for `git checkout` and `switch`, the
+  full command line of a process for `kill`, and the file in bat for `cat`,
+  `less` and the editors.
+- **`INC_APPEND_HISTORY` dropped from the zsh fragment**: `SHARE_HISTORY`
+  already writes each line as it is entered, and the two together are
+  redundant. Nothing changes in how history behaves.
+- **starship shows how long AWS credentials have left.** `[aws]` adds
+  `[$duration]`, the time left on SSO or assumed-role credentials, so an
+  expiring session shows before EKS starts answering 401; long-lived keys show
+  nothing.
+- **Java 25 from mise** (`java@temurin-25` in `mise/tools.conf`), the current
+  LTS, on all three platforms. Only a new machine gets it unasked: the mise
+  phase leaves a runtime that is already set alone. To move: `mise use -g
+  java@temurin-25`. 21 stays installed until `mise uninstall java@temurin-21`.
+
+### Removed
+
+- **popeye**: no release since v0.22.1 in January 2025. The binary already in
+  `~/.local/bin` is not removed: `rm ~/.local/bin/popeye`.
+- **k8sgpt**, no longer wanted. The copy already installed stays:
+  `rm ~/.local/bin/k8sgpt`.
+- **The `network` group**, with everything in it: trippy, nmap and ffuf. The
+  trippy config (`trippy/trippy.toml`), the phase that deployed it, its doctor
+  check and the `trip` alias (sudo with your config) go with it.
+  `--groups network` is now an unknown group.
+- **mitmproxy** from the `dev` group, and **OrcaSlicer** from `creative`.
+  Nothing installed is removed: `rm ~/.local/bin/trip`, `sudo apt remove nmap
+  ffuf`, `uv tool uninstall mitmproxy`, `flatpak uninstall
+  com.orcaslicer.OrcaSlicer`, and `rm -r ~/.config/trippy`.
+
 ## [2.8.0]
 
 ### Added

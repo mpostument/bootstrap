@@ -23,6 +23,3 @@ fo = "fo"
 # newline - `print -Pn '\e]2;...'` sets the terminal tab title.
 # Not a typo of "On".
 Pn = "Pn"
-# Catppuccin Mocha's red as trippy/trippy.toml writes it: hex without a `#`,
-# which typos splits into words and reads `ba` in. Not a typo of "by".
-f38ba8 = "f38ba8"

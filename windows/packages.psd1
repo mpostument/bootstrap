@@ -47,15 +47,15 @@
                 'Git.Git'
                 'GitHub.cli'
                 'JetBrains.Toolbox'
+                # Ubuntu itself is not a package here: bootstrap.ps1 runs
+                # `wsl --install -d Ubuntu-26.04` when no Ubuntu distro exists.
                 'Microsoft.WSL'
-                'Canonical.Ubuntu'
                 'SUSE.RancherDesktop'
                 'Python.Python.3.15'
                 'Python.Launcher'
                 'DenoLand.Deno'
                 'Microsoft.DotNet.SDK.10'
                 'icsharpcode.ILSpy'
-                'mitmproxy.mitmproxy'
                 # node, go and java are not here: they come from
                 # mise/tools.conf at the repo root, the one list all three
                 # platforms share.
@@ -66,9 +66,8 @@
                 # claude.exe. Google's Antigravity CLI is the same shape.
                 'Anthropic.ClaudeCode'
                 'Google.AntigravityCLI'
-                # Local LLM runtime: `ollama run <model>`, and an offline
-                # backend for k8sgpt (`k8sgpt auth add --backend ollama`). A
-                # per-user installer that also starts a tray app at sign-in.
+                # Local LLM runtime: `ollama run <model>`. A per-user installer
+                # that also starts a tray app at sign-in.
                 'Ollama.Ollama'
             )
         }
@@ -94,8 +93,6 @@
         @{
             Name        = 'cloud'
             Description = 'Cloud and Kubernetes CLIs'
-            # popeye and k8sgpt (Linux and macOS have them) are absent: neither
-            # publishes a winget package, only release archives.
             Packages    = @(
                 'Kubernetes.kubectl'
                 'Kubecolor.kubecolor'
@@ -109,16 +106,6 @@
         }
 
         @{
-            Name        = 'network'
-            Description = 'Network diagnostics - route and latency'
-            Packages    = @(
-                'FujiApple.Trippy'
-                'Insecure.Nmap'
-                'ffuf.ffuf'
-            )
-        }
-
-        @{
             Name        = 'creative'
             Description = '3D, 2D and capture tooling'
             Packages    = @(
@@ -128,7 +115,6 @@
                 'NickeManarin.ScreenToGif'
                 'Flameshot.Flameshot'
                 'OBSProject.OBSStudio'
-                'SoftFever.OrcaSlicer'
                 'Creality.CrealityPrint'
             )
         }
@@ -145,12 +131,10 @@
                 # UniGetUI has no cask or flatpak: macOS and Linux install the
                 # .app and .deb from its GitHub release instead.
                 'Devolutions.UniGetUI'
-                # HWiNFO through Portmaster below are Windows-only: none of the
-                # four ships a Linux or macOS build the other manifests can use.
-                'REALiX.HWiNFO'
-                'CrystalDewWorld.CrystalDiskInfo'
-                'Klocman.BulkCrapUninstaller'
+                # Portmaster and OneCommander below are Windows-only: neither ships a
+                # Linux or macOS build the other manifests can use.
                 'Safing.Portmaster'
+                'MilosParipovic.OneCommander'
                 'Valve.Steam'
                 'Telegram.TelegramDesktop'
                 'Obsidian.Obsidian'

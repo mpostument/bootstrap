@@ -955,22 +955,6 @@ if section 'yt-dlp config'; then
   fi
 fi
 
-# -------------------------------------------------------------- trippy config ----
-#
-# trippy refuses to start on a config it cannot read - a bad value or a key
-# combination it rejects (AS lookups through the system resolver) - so the file
-# is fed to the real tool, given a target that cannot resolve: it reads and
-# validates the config, then stops at the lookup, before a single probe is sent.
-
-if section 'trippy config'; then
-  if command -v trip >/dev/null 2>&1; then
-    out="$(command trip -c "${ROOT}/trippy/trippy.toml" -m silent -C 1 -u 256.0.0.1 2>&1 || true)"
-    contains 'trippy accepts the config and gets as far as the lookup' 'failed to resolve target' "$out"
-  else
-    skip 'trippy accepts the config' 'trippy is not installed'
-  fi
-fi
-
 # ---------------------------------------------------------------- nvim config ----
 #
 # Each Lua file must at least parse - one that does not stops LazyVim at the

@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.8.0'
+BOOTSTRAP_VERSION='2.9.0'
 BOOTSTRAP_PLATFORM='linux'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -1607,20 +1607,6 @@ tool_has_config() {
   esac
 }
 
-# The file trippy would read instead of the one the bootstrap deploys. It
-# looks in several places and takes the first file that exists, checking the
-# deployed path last - so a file of yours higher up the list means the
-# deployed one is never read. Prints that file, or nothing.
-trippy_config_shadow() {  # trippy: crates/trippy-tui/src/config/file.rs
-  local d f
-  for d in "$HOME" "${XDG_CONFIG_HOME:-$HOME/.config}"; do
-    for f in "${d}/trippy.toml" "${d}/.trippy.toml"; do
-      [[ -f "$f" ]] && { printf '%s\n' "$f"; return 0; }
-    done
-  done
-  return 0
-}
-
 # Neovim's config directory, and the files in it the repo owns - the rest of
 # the directory is yours.
 nvim_config_dir() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"; }
@@ -1739,7 +1725,7 @@ doctor_check_more_themes() {
 }
 
 doctor_check_configs() {
-  local bat_cfg shadow
+  local bat_cfg
   doctor_config 'starship.toml' "${SCRIPT_DIR}/../starship.toml" "${HOME}/.config/starship.toml"
   doctor_config 'atuin config' "${SCRIPT_DIR}/../atuin/config.toml" "${HOME}/.config/atuin/config.toml"
 
@@ -1760,15 +1746,6 @@ doctor_check_configs() {
                   "${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"
   fi
 
-  if command -v trip >/dev/null 2>&1; then
-    shadow="$(trippy_config_shadow)"
-    if [[ -n "$shadow" ]]; then
-      doctor_note 'trippy config' "${shadow} is yours and trippy reads it first"
-    else
-      doctor_config 'trippy config' "${SCRIPT_DIR}/../trippy/trippy.toml" \
-                    "${XDG_CONFIG_HOME:-$HOME/.config}/trippy/trippy.toml"
-    fi
-  fi
 
 
   if [[ "${GHOSTTY_ENABLED:-no}" == "yes" ]]; then
@@ -3590,6 +3567,20 @@ FZF_FILES
         echo "  zstyle ':completion:*:git-checkout:*' sort false"
         echo "  zstyle ':fzf-tab:complete:cd:*'         fzf-preview 'eza -1 --color=always -- \"\$realpath\" 2>/dev/null || ls -1 \"\$realpath\"'"
         echo "  zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'eza -1 --color=always -- \"\$realpath\" 2>/dev/null || ls -1 \"\$realpath\"'"
+        # Previews beyond cd: a file's diff when staging or restoring it, a
+        # branch's recent log when switching to it, a process's full command line
+        # for kill, and the file itself for the pagers and editors. The git
+        # contexts are named by zsh's own _git, which carapace leaves alone
+        # (CARAPACE_EXCLUDES below). ps -o command= and -ww read the same on
+        # procps and BSD.
+        cat <<'FZF_TAB_PREVIEWS'
+  zstyle ':fzf-tab:complete:git-(add|diff|restore):*' fzf-preview 'git diff -- $word | delta --width=$FZF_PREVIEW_COLUMNS'
+  zstyle ':fzf-tab:complete:git-(checkout|switch):*' fzf-preview 'git log --oneline --graph --color=always -30 $word'
+  zstyle ':completion:*:*:*:*:processes' command 'ps -u $USER -o pid,user,comm -ww'
+  zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-preview '[[ $group == "[process ID]" ]] && ps -p $word -o command= -ww'
+  zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-flags --preview-window=down:3:wrap
+  zstyle ':fzf-tab:complete:(cat|bat|less|nvim|vim|vi):*' fzf-preview 'bat --color=always --style=numbers --line-range=:200 -- $realpath 2>/dev/null || eza -1 --color=always -- $realpath'
+FZF_TAB_PREVIEWS
         echo '  # Bound only if the widget exists, so a failed fzf-tab clone'
         echo '  # leaves Tab doing the normal thing rather than nothing.'
         echo '  if (( $+functions[fzf-tab-complete] )); then'
@@ -3604,9 +3595,9 @@ FZF_FILES
         printf 'HISTSIZE=%s\n' "$HISTORY_SIZE"
         printf 'SAVEHIST=%s\n' "$HISTORY_FILE_SIZE"
         echo 'setopt APPEND_HISTORY        # add to the file, never replace it'
-        echo 'setopt INC_APPEND_HISTORY    # write as you go, not at exit - a'
-        echo '                             # crashed or killed shell loses nothing'
-        echo 'setopt SHARE_HISTORY         # every open terminal sees the others'
+        echo 'setopt SHARE_HISTORY         # every open terminal sees the others, and'
+        echo '                             # each line is written as you go - a crashed'
+        echo '                             # or killed shell loses nothing'
         echo 'setopt EXTENDED_HISTORY      # timestamp and duration per entry'
         echo 'setopt HIST_IGNORE_ALL_DUPS  # keep only the newest of a repeat'
         echo 'setopt HIST_REDUCE_BLANKS'
@@ -3650,6 +3641,13 @@ FZF_FILES
         echo 'command -v zoxide >/dev/null && eval "$(zoxide init zsh)"'
         # Last binding wins, so atuin goes after fzf/fzf-tab to take Ctrl+R.
         # --disable-up-arrow keeps Up on history-substring-search, bound above.
+        # zsh-autosuggestions falls back to completion when nothing in history
+        # matches. atuin init puts its own strategy in front of this list, so the
+        # result is (atuin completion). Not for the CLIs whose completion asks a
+        # cluster or a cloud API: the strategy completes in the background on every
+        # key, and kubectl against EKS would be queried for each one.
+        echo 'ZSH_AUTOSUGGEST_STRATEGY=(completion)'
+        echo "ZSH_AUTOSUGGEST_COMPLETION_IGNORE='(kubectl|kubecolor|k|helm|stern|aws|az|gcloud|terraform) *'"
         echo 'command -v atuin  >/dev/null && eval "$(atuin init zsh --disable-up-arrow)"'
         # carapace completes the CLIs zsh has nothing for. git is excluded: zsh's
         # own _git is better, and the git-checkout zstyle above is written for it.
@@ -3670,19 +3668,6 @@ FZF_FILES
         echo 'if command -v kubecolor >/dev/null; then'
         echo '  alias kubectl="kubecolor"'
         echo '  (( $+_comps[kubectl] )) && compdef kubecolor=kubectl'
-        echo 'fi'
-        # trippy needs raw sockets, and has no unprivileged mode on Linux. The full
-        # path, resolved when the alias is defined: sudo's secure_path does not
-        # include ~/.local/bin, where the release binary lives. sudo also resets
-        # HOME to root's, where trippy would find no config: -c names yours, the
-        # first file in trippy's own search order, found when the shell starts.
-        echo 'if command -v trip >/dev/null; then'
-        echo '  _trip_cfg=""'
-        echo '  for _f in ~/trippy.toml ~/.trippy.toml "${XDG_CONFIG_HOME:-$HOME/.config}"/{trippy.toml,.trippy.toml,trippy/trippy.toml,trippy/.trippy.toml}; do'
-        echo '    [[ -r "$_f" ]] && { _trip_cfg="$_f"; break; }'
-        echo '  done'
-        echo '  alias trip="sudo $(command -v trip)${_trip_cfg:+ -c ${(q)_trip_cfg}}"'
-        echo '  unset _trip_cfg _f'
         echo 'fi'
         echo
         declare -A _cli_cmd=() _cli_desc=()
@@ -4153,20 +4138,6 @@ if ! command -v yt-dlp >/dev/null 2>&1; then
 else
   deploy_owned_config "${SCRIPT_DIR}/../yt-dlp/config" \
                       "${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config" 'yt-dlp config'
-fi
-
-# trippy config - AS names per hop, hostname and IP together, and Catppuccin
-# Mocha. trippy reads trippy.toml from ~ and ~/.config before ~/.config/trippy.
-# trip runs under sudo here, whose HOME is root's, so the zsh alias hands it
-# this file with -c.
-phase 'trippy config'
-if ! command -v trip >/dev/null 2>&1; then
-  result 'missing' 'trippy config' 'trippy is not installed'
-elif _shadow="$(trippy_config_shadow)" && [[ -n "$_shadow" ]]; then
-  result 'present' 'trippy config' "${_shadow} - yours, read before ~/.config/trippy, left alone"
-else
-  deploy_owned_config "${SCRIPT_DIR}/../trippy/trippy.toml" \
-                      "${XDG_CONFIG_HOME:-$HOME/.config}/trippy/trippy.toml" 'trippy config'
 fi
 
 # lazygit config. Its colours live in the one config file, so there is no theme

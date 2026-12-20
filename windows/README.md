@@ -85,7 +85,7 @@ directory to your **user** `PATH`. Set `AddToPath = $false` in the manifest's
 | `Managed` | no | no |
 
 **`Groups`** — ordinary winget software: `shell`, `cli`, `dev`, `infra`,
-`cloud`, `network`, `creative`, `apps`.
+`cloud`, `creative`, `apps`.
 
 **`Groups[].UvTools`** — Python CLIs with no usable winget package, each in its
 own environment through `uv tool`, the same shape as `GROUP_*_UV` in

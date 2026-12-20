@@ -369,12 +369,6 @@ if (Get-Command kubectl -ErrorAction SilentlyContinue) {
     Set-Alias -Name k -Value kubectl
 }
 
-# trippy -- traceroute and ping in one live view. It needs Administrator on
-# Windows; gsudo elevates just this command, in this window.
-if ((Get-Command trip -ErrorAction SilentlyContinue) -and (Get-Command gsudo -ErrorAction SilentlyContinue)) {
-    function trip { gsudo trip.exe @args }
-}
-
 # Starship
 # https://starship.rs/
 $env:STARSHIP_CONFIG = Join-Path $env:USERPROFILE '.config\starship.toml'

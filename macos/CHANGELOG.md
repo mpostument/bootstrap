@@ -15,6 +15,62 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0]
+
+### Added
+
+- **Nimble Commander (`nimble-commander`) in the `apps` group**, a two-pane
+  file manager: the macOS counterpart of OneCommander, which Windows gets and
+  which has no macOS build. Free and open source, unlike Commander One, whose
+  free edition holds back FTP, archives and root access for Pro. The
+  `double-commander` cask, which Linux's choice would have matched, is disabled
+  for failing Gatekeeper. Linux gets Double Commander.
+
+### Changed
+
+- **mise reads `.java-version` and `.sdkmanrc`**: `java` joins
+  `idiomatic_version_file_enable_tools` in `mise/settings.conf`, so a Java
+  project that pins its JDK the SDKMAN way gets that JDK on `cd`. The settings
+  phase leaves a value you already have alone (it reports `present`), so on a
+  machine bootstrapped before: `mise settings add
+  idiomatic_version_file_enable_tools java`.
+- **zsh autosuggestions fall back to completion.** atuin set the strategy to
+  its own history alone, so a line nothing in history matched got no
+  suggestion; it is now `(atuin completion)`. Not for kubectl, helm, stern
+  and the cloud CLIs (`ZSH_AUTOSUGGEST_COMPLETION_IGNORE`): their completion
+  asks the cluster or the cloud API, and this would run it on every key.
+- **More fzf-tab previews**: the diff of a file for `git add`, `diff` and
+  `restore`, the recent log of a branch for `git checkout` and `switch`, the
+  full command line of a process for `kill`, and the file in bat for `cat`,
+  `less` and the editors.
+- **`INC_APPEND_HISTORY` dropped from the zsh fragment**: `SHARE_HISTORY`
+  already writes each line as it is entered, and the two together are
+  redundant. Nothing changes in how history behaves.
+- **starship shows how long AWS credentials have left.** `[aws]` adds
+  `[$duration]`, the time left on SSO or assumed-role credentials, so an
+  expiring session shows before EKS starts answering 401; long-lived keys show
+  nothing.
+- **Java 25 from mise** (`java@temurin-25` in `mise/tools.conf`), the current
+  LTS, on all three platforms. Only a new machine gets it unasked: the mise
+  phase leaves a runtime that is already set alone. To move: `mise use -g
+  java@temurin-25`. 21 stays installed until `mise uninstall java@temurin-21`.
+  Point the IDEs at the new JDK:
+  `~/.local/share/mise/installs/java/temurin-25`.
+
+### Removed
+
+- **popeye**: no release since v0.22.1 in January 2025. The formula already
+  installed is not removed: `brew uninstall popeye`.
+- **k8sgpt**, no longer wanted. The copy already installed stays:
+  `brew uninstall k8sgpt`.
+- **The `network` group**, with everything in it: trippy, nmap and ffuf. The
+  trippy config (`trippy/trippy.toml`), the phase that deployed it, its doctor
+  check and the `trip` alias (`trip -u`) go with it.
+  `--groups network` is now an unknown group.
+- **mitmproxy** from the `dev` group, and **OrcaSlicer** from `creative`.
+  Nothing installed is removed: `brew uninstall trippy nmap ffuf`, `brew
+  uninstall --cask mitmproxy orcaslicer`, and `rm -r ~/.config/trippy`.
+
 ## [2.8.0]
 
 ### Added

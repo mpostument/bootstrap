@@ -89,7 +89,7 @@ function Invoke-Native {
 # The parameters as given, for the rerun after an update.
 $script:BoundParams = @{} + $PSBoundParameters
 
-$script:BootstrapVersion = '2.8.0'
+$script:BootstrapVersion = '2.9.0'
 
 if ($ShowVersion) {
     Write-Output $script:BootstrapVersion
@@ -110,7 +110,6 @@ $script:K9sSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'k9s'
 $script:LazygitSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'lazygit'
 $script:LazydockerSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'lazydocker'
 $script:EzaSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'eza'
-$script:TrippySource = Join-Path (Split-Path $script:ToolRoot -Parent) 'trippy'
 $script:NvimSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'nvim'
 # The Neovim config files the repo owns, relative to the nvim directory; the
 # rest of %LOCALAPPDATA%\nvim is yours.
@@ -830,19 +829,6 @@ function Test-DoctorConfig {
                 -Target (Join-Path $env:LOCALAPPDATA "nvim\$f")
         }
     }
-    foreach ($tool in @(
-            @{ Name = 'trippy'; Command = 'trip'; Source = (Join-Path $script:TrippySource 'trippy.toml') }
-        )) {
-        if (-not (Get-Command $tool.Command -ErrorAction SilentlyContinue)) { continue }
-        $label = '{0} config' -f $tool.Name
-        $paths = Get-ToolConfigPaths $tool.Name
-        $shadow = $paths.Earlier | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-        if ($shadow) {
-            Add-DoctorNote $label ("{0} is read first, so the repo's file is not used" -f $shadow)
-        } else {
-            Test-DoctorFile -Label $label -Source $tool.Source -Target $paths.Target
-        }
-    }
 }
 
 function Test-DoctorSchedule {
@@ -1258,45 +1244,6 @@ function Deploy-ManagedFile {
     Copy-Item $Source $Target -Force
     Unblock-File $Target -ErrorAction SilentlyContinue
     Add-Result -Group $Group -Id $Label -Action 'installed' -Detail $detail
-}
-
-# Get-ToolConfigPaths <tool> - where the repo deploys trippy's config, and the
-# files trippy reads before it. It stops at the first file it finds, so one of
-# those earlier files means ours is never read.
-#   trippy: trippy.toml or .trippy.toml in the current directory, then in ~,
-#           then in %APPDATA%, then %APPDATA%\trippy\. The current directory is
-#           not checked here - it differs per shell.
-function Get-ToolConfigPaths {
-    param([ValidateSet('trippy')][string]$Tool)
-    $earlier = foreach ($dir in $env:USERPROFILE, $env:APPDATA) {
-        Join-Path $dir 'trippy.toml'
-        Join-Path $dir '.trippy.toml'
-    }
-    return @{
-        Target  = Join-Path $env:APPDATA 'trippy\trippy.toml'
-        Earlier = @($earlier)
-    }
-}
-
-# Deploy-ShadowableFile - Deploy-ManagedFile for a tool that reads the first of
-# several config files. A file of yours earlier in that order is left alone and
-# reported, since copying ours behind it would change nothing.
-function Deploy-ShadowableFile {
-    param(
-        [string]$Tool,
-        [string]$Source,
-        [string]$Label,
-        [string]$Group
-    )
-    $paths = Get-ToolConfigPaths $Tool
-    $shadow = $paths.Earlier | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if ($shadow) {
-        Add-Result -Group $Group -Id $Label -Action 'present' -Detail ('{0} is read first - left alone' -f $shadow)
-        return
-    }
-    # The marker is the header line both shared files open with.
-    Deploy-ManagedFile -Source $Source -Target $paths.Target -Group $Group -Label $Label `
-        -Marker 'deployed by bootstrap'
 }
 
 function Install-NerdFont {
@@ -2398,6 +2345,46 @@ if ($uvEntries.Count -gt 0) {
     }
 }
 
+# WSL - an Ubuntu distro, through `wsl --install`, not winget: Canonical.Ubuntu
+# installs an Ubuntu 22.04 image from January 2022, and the versioned ids stop
+# at 24.04. Only when no Ubuntu distro exists, so the daily run never adds a
+# second one and an Ubuntu you installed yourself, of any release, is left
+# alone. Rancher Desktop's own distros do not count. Follows Microsoft.WSL in
+# the pick: untick that, or leave its group out of -Groups, and this phase
+# does nothing.
+$wslDistro = 'Ubuntu-26.04'
+$wslInRun = @($selected | Where-Object { $_.Packages -contains 'Microsoft.WSL' }).Count -gt 0
+if (-not $wslInRun) {
+    # Not part of this run: no phase at all, as for the uv tools.
+} elseif (-not (Test-ItemWanted -Id 'Microsoft.WSL' -Selection $selection)) {
+    Write-Phase 'WSL - Ubuntu'
+    Add-Result -Group 'wsl' -Id $wslDistro -Action 'skipped' -Detail 'Microsoft.WSL is not in your pick'
+} else {
+    Write-Phase 'WSL - Ubuntu'
+    # wsl.exe writes UTF-16 unless told otherwise.
+    $env:WSL_UTF8 = '1'
+    $wslDistros = @(Invoke-Native { & wsl.exe -l -q 2>$null } | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    $wslListed = $LASTEXITCODE -eq 0
+    $ubuntu = @($wslDistros | Where-Object { $_ -like 'Ubuntu*' })
+    if ($ubuntu.Count -gt 0) {
+        Add-Result -Group 'wsl' -Id 'Ubuntu' -Action 'current' -Detail ($ubuntu -join ', ')
+    } elseif (-not $PSCmdlet.ShouldProcess($wslDistro, 'wsl --install')) {
+        Add-Result -Group 'wsl' -Id $wslDistro -Action 'would-install' -Detail ('wsl --install -d {0} --no-launch' -f $wslDistro)
+    } else {
+        Invoke-Native { & wsl.exe --install -d $wslDistro --no-launch *> $null }
+        if ($LASTEXITCODE -eq 0) {
+            Add-Result -Group 'wsl' -Id $wslDistro -Action 'installed' `
+                -Detail ('first start creates your user: wsl -d {0}' -f $wslDistro)
+        } elseif (-not $wslListed) {
+            Add-Result -Group 'wsl' -Id $wslDistro -Action 'missing' `
+                -Detail 'WSL is not ready yet - reboot after Microsoft.WSL installs, then run again'
+        } else {
+            Add-Result -Group 'wsl' -Id $wslDistro -Action 'failed' `
+                -Detail ('run by hand: wsl --install -d {0}' -f $wslDistro)
+        }
+    }
+}
+
 # mise global runtimes - node, go and java from mise/tools.conf at the repo
 # root, the one list all three platforms share.
 #
@@ -2668,17 +2655,6 @@ if ($SkipShell) {
         }
     }
     Remove-Variable nvimDir
-
-    # trippy config: AS names per hop, Catppuccin Mocha. trip traces only from
-    # an elevated shell here, and a UAC prompt elevates the same account, so it
-    # reads this same %APPDATA%. Elevating as a different admin account would
-    # read that account's profile instead.
-    if (Get-Command trip -ErrorAction SilentlyContinue) {
-        Deploy-ShadowableFile -Tool 'trippy' -Source (Join-Path $script:TrippySource 'trippy.toml') `
-            -Group 'shell' -Label 'trippy config'
-    } else {
-        Add-Result -Group 'shell' -Id 'trippy config' -Action 'missing' -Detail 'trippy is not installed'
-    }
 
     # bat config: the theme bat, and through it delta, renders with. bat reads
     # %APPDATA%\bat on Windows, which is what `bat --config-dir` reports.

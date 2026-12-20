@@ -20,6 +20,55 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 - **minor** — packages added or removed, new flags, new behaviour.
 - **patch** — fixes that change nothing about how you call it.
 
+## [2.9.0]
+
+### Added
+
+- **OneCommander (`MilosParipovic.OneCommander`) in the `apps` group**, a
+  two-pane file manager. It is Windows-only; macOS gets Nimble Commander in its
+  place, and Linux Double Commander.
+- **A `WSL - Ubuntu` phase**: when no Ubuntu distro exists, it runs `wsl
+  --install -d Ubuntu-26.04 --no-launch`; the first `wsl -d Ubuntu-26.04`
+  creates your user. An Ubuntu already there, of any release, is reported
+  `current` and left alone. It follows `Microsoft.WSL` in the pick.
+
+### Changed
+
+- **mise reads `.java-version` and `.sdkmanrc`**: `java` joins
+  `idiomatic_version_file_enable_tools` in `mise/settings.conf`, so a Java
+  project that pins its JDK the SDKMAN way gets that JDK on `cd`. The settings
+  phase leaves a value you already have alone (it reports `present`), so on a
+  machine bootstrapped before: `mise settings add
+  idiomatic_version_file_enable_tools java`.
+- **starship shows how long AWS credentials have left.** `[aws]` adds
+  `[$duration]`, the time left on SSO or assumed-role credentials, so an
+  expiring session shows before EKS starts answering 401; long-lived keys show
+  nothing.
+- **Java 25 from mise** (`java@temurin-25` in `mise/tools.conf`), the current
+  LTS, on all three platforms. Only a new machine gets it unasked: the mise
+  phase leaves a runtime that is already set alone. To move: `mise use -g
+  java@temurin-25`; the next run points `JAVA_HOME` at the new JDK. 21 stays
+  installed until `mise uninstall java@temurin-21`.
+
+### Removed
+
+- **`Canonical.Ubuntu`** from the `dev` group: it installed an Ubuntu 22.04
+  image from January 2022, and the versioned winget ids stop at 24.04. The new
+  WSL phase replaces it. The distro you have is not touched.
+- **`Insecure.Nmap`** from the `network` group: winget is stuck at 7.80 (2019)
+  with its old Npcap, since later Nmap installers cannot run silently. Use nmap
+  from WSL. The installed copy stays: `winget uninstall Insecure.Nmap`.
+- **The `network` group**, with what was left in it: trippy and ffuf. The
+  trippy config, the step that deployed it, its doctor check and the `trip`
+  function in `profile.ps1` (gsudo) go with it.
+  `-Groups network` is now an unknown group.
+- **mitmproxy** from `dev`, **OrcaSlicer** from `creative`, and **HWiNFO**,
+  **CrystalDiskInfo** and **Bulk Crap Uninstaller** from `apps`.
+  Nothing installed is removed: `winget uninstall` each of `FujiApple.Trippy`,
+  `ffuf.ffuf`, `mitmproxy.mitmproxy`, `SoftFever.OrcaSlicer`, `REALiX.HWiNFO`,
+  `CrystalDewWorld.CrystalDiskInfo`, `Klocman.BulkCrapUninstaller`; and
+  `%APPDATA%\trippy`.
+
 ## [2.8.0]
 
 ### Added

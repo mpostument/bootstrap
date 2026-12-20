@@ -139,12 +139,16 @@ style = 'peach bold'
 format = 'took [$duration]($style) '
 
 # The context modules
+# $duration: how long the profile's credentials have left, from SSO or
+# assumed-role expiry - the warning before kubectl against EKS starts
+# answering 401. Blank for long-lived keys, which do not expire.
 [aws]
 disabled = false
+expiration_symbol = 'expired'
 force_display = true
 style = 'peach bold'
 symbol = 'aws '
-format = '[$symbol($profile )(\($region\) )]($style)'
+format = '[$symbol($profile )(\($region\) )(\[$duration\] )]($style)'
 
 [azure]
 disabled = false

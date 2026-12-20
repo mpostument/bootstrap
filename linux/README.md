@@ -113,8 +113,8 @@ third-party repositories (VS Code, Docker, kubectl and the rest under
    [x] shell                        9/9
  >   [■] git                              1:2.43.0         required
      [x] git-lfs                          3.4.1
-   [-] releases                    40/41
-     [ ] popeye                           -                release
+   [-] releases                    28/29
+     [ ] fx                               -                release
 ```
 
 Up/Down or j/k move, PgUp/PgDn and Home/End jump; Space ticks a package, or on
