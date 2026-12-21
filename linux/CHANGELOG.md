@@ -15,6 +15,17 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.1]
+
+### Fixed
+
+- **A release archive unpacked inside another git repository now offers
+  updates.** The update check asked git first and read `RELEASE` only when git
+  said no, so a archive unpacked anywhere under a git work tree (a dotfiles repo
+  in the home folder, a projects folder) took that repository's origin and tags for
+  its own and stayed silent. `RELEASE` is now read first; a checkout never has
+  one.
+
 ## [2.9.0]
 
 ### Added

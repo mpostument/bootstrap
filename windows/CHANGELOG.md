@@ -20,6 +20,17 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 - **minor** — packages added or removed, new flags, new behaviour.
 - **patch** — fixes that change nothing about how you call it.
 
+## [2.9.1]
+
+### Fixed
+
+- **A release zip unpacked inside another git repository now offers
+  updates.** The update check asked git first and read `RELEASE` only when git
+  said no, so a zip unpacked anywhere under a git work tree (a dotfiles repo
+  in the profile, a projects folder) took that repository's origin and tags for
+  its own and stayed silent. `RELEASE` is now read first; a checkout never has
+  one.
+
 ## [2.9.0]
 
 ### Added

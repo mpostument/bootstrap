@@ -89,7 +89,7 @@ function Invoke-Native {
 # The parameters as given, for the rerun after an update.
 $script:BoundParams = @{} + $PSBoundParameters
 
-$script:BootstrapVersion = '2.9.0'
+$script:BootstrapVersion = '2.9.1'
 
 if ($ShowVersion) {
     Write-Output $script:BootstrapVersion
@@ -930,22 +930,26 @@ function Test-BootstrapUpdate {
     $releaseFile = Join-Path $root 'RELEASE'
     $kind = ''; $repoSlug = ''; $localTag = ''
 
+    # RELEASE first: a zip unpacked somewhere inside another git work tree (a
+    # dotfiles repo in the profile, a projects folder) is still a zip, and
+    # asking git first would read that other repo's origin and tags and go
+    # silent. A checkout never has RELEASE - it is written only into the zips.
     $isCheckout = $false
-    if (Get-Command git -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path $releaseFile) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         Invoke-Native { git -C $script:ToolRoot rev-parse --is-inside-work-tree *> $null }
         $isCheckout = $LASTEXITCODE -eq 0
     }
-    if ($isCheckout) {
-        $kind = 'git'
-        $originUrl = (Invoke-Native { git -C $script:ToolRoot remote get-url origin 2>$null }) -replace '\.git$', ''
-        if ($originUrl -match 'github\.com[:/](?<slug>[^/]+/[^/]+)$') { $repoSlug = $Matches['slug'] }
-        $localTag = Invoke-Native { git -C $script:ToolRoot describe --tags --abbrev=0 2>$null }
-    } elseif (Test-Path $releaseFile) {
+    if (Test-Path $releaseFile) {
         $kind = 'archive'
         foreach ($line in Get-Content $releaseFile) {
             if ($line -match '^repo=(.+)$') { $repoSlug = $Matches[1] }
             if ($line -match '^tag=(.+)$') { $localTag = $Matches[1] }
         }
+    } elseif ($isCheckout) {
+        $kind = 'git'
+        $originUrl = (Invoke-Native { git -C $script:ToolRoot remote get-url origin 2>$null }) -replace '\.git$', ''
+        if ($originUrl -match 'github\.com[:/](?<slug>[^/]+/[^/]+)$') { $repoSlug = $Matches['slug'] }
+        $localTag = Invoke-Native { git -C $script:ToolRoot describe --tags --abbrev=0 2>$null }
     }
     if (-not $kind -or -not $repoSlug -or -not $localTag) { return }
 

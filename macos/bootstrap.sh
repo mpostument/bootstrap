@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.9.0'
+BOOTSTRAP_VERSION='2.9.1'
 BOOTSTRAP_PLATFORM='macos'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -407,15 +407,19 @@ check_bootstrap_update() {
   local root kind='' origin_url repo_slug='' local_tag='' remote_tag answer=''
   root="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-  if git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # RELEASE first: an archive unpacked somewhere inside another git work tree
+  # (a dotfiles repo in ~, a projects folder) is still an archive, and asking
+  # git first would read that other repo's origin and tags and go silent.
+  # A checkout never has RELEASE - it is written only into the archives.
+  if [[ -r "$root/RELEASE" ]]; then
+    kind=archive
+    repo_slug="$(sed -n 's/^repo=//p' "$root/RELEASE")"
+    local_tag="$(sed -n 's/^tag=//p' "$root/RELEASE")"
+  elif git -C "$SCRIPT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     kind=git
     origin_url="$(git -C "$SCRIPT_DIR" remote get-url origin 2>/dev/null || true)"
     repo_slug="$(printf '%s' "${origin_url%.git}" | sed -n 's#.*github\.com[:/]\([^/]*/[^/]*\)$#\1#p')"
     local_tag="$(git -C "$SCRIPT_DIR" describe --tags --abbrev=0 2>/dev/null || true)"
-  elif [[ -r "$root/RELEASE" ]]; then
-    kind=archive
-    repo_slug="$(sed -n 's/^repo=//p' "$root/RELEASE")"
-    local_tag="$(sed -n 's/^tag=//p' "$root/RELEASE")"
   fi
   [[ -n "$kind" && -n "$repo_slug" && -n "$local_tag" ]] || return 0
 
