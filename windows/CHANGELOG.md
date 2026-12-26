@@ -24,8 +24,9 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 
 ### Added
 
-- **Terraform**, from `mise/tools.conf`: the latest version on all three platforms.
-  A project's `mise.toml` can pin another one.
+- **Terraform 1.5.7**, from `mise/tools.conf` on all three platforms: the last
+  release under the MPL, before 1.6 moved to the Business Source License. A
+  project's `mise.toml` can pin another one.
 
 ### Changed
 
