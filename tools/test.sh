@@ -865,9 +865,8 @@ fi
 # driven here, with the real functions and scratch files.
 
 if section 'theme activation'; then
-  for f in k9s/skins/catppuccin-mocha.yaml; do
-    [[ -s "${ROOT}/$f" ]] && ok "$f is in the repo" || bad "$f is in the repo" 'a non-empty file' 'missing or empty'
-  done
+  f=k9s/skins/catppuccin-mocha.yaml
+  [[ -s "${ROOT}/$f" ]] && ok "$f is in the repo" || bad "$f is in the repo" 'a non-empty file' 'missing or empty'
 
   # The skin file's name is what the ui.skin key has to say. A rename of one
   # without the other leaves a skin nothing reads.
