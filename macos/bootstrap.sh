@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.9.1'
+BOOTSTRAP_VERSION='2.10.0'
 BOOTSTRAP_PLATFORM='macos'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -1484,27 +1484,11 @@ doctor_config() {   # doctor_config <label> <repo copy> <deployed path>
   fi
 }
 
-# Where lazydocker reads config.yml. It has no --print-config-dir, so this is
-# its own lookup (pkg/config/app_config.go): $CONFIG_DIR wins, then the legacy
-# jesseduffield/lazydocker directory if one exists, then lazydocker/ under the
-# config home - XDG_CONFIG_HOME, or ~/Library/Application Support.
-lazydocker_config_dir() {
-  local home="${XDG_CONFIG_HOME:-$HOME/Library/Application Support}"
-  if [[ -n "${CONFIG_DIR:-}" ]]; then
-    printf '%s\n' "$CONFIG_DIR"
-  elif [[ -d "${home}/jesseduffield/lazydocker" ]]; then
-    printf '%s\n' "${home}/jesseduffield/lazydocker"
-  else
-    printf '%s\n' "${home}/lazydocker"
-  fi
-}
-
-# k9s's skin, which the bootstrap activates rather than owns, and the TUI
-# configs it owns whole. The failure worth catching with the skin is a theme
+# k9s's skin, which the bootstrap activates rather than owns. The failure worth catching with the skin is a theme
 # file deployed with nothing naming it: every install step says ok, and the
 # colours never change.
 doctor_check_themes() {
-  local skin lazygit_dir
+  local skin
   if ! command -v k9s >/dev/null 2>&1; then
     :
   elif ! tool_has_config k9s; then
@@ -1524,21 +1508,6 @@ doctor_check_themes() {
       '') doctor_broken 'k9s ui.skin' "unset in $_K9S_CFG - nothing tells k9s to use the skin" ;;
       *)  doctor_note 'k9s ui.skin' "$skin - yours, not the repo's" ;;
     esac
-  fi
-
-  if command -v lazygit >/dev/null 2>&1; then
-    lazygit_dir="$(lazygit --print-config-dir 2>/dev/null || true)"
-    if [[ -z "$lazygit_dir" ]]; then
-      doctor_broken 'lazygit config' 'lazygit --print-config-dir said nothing'
-    else
-      doctor_config 'lazygit config' "${SCRIPT_DIR}/../lazygit/config.yml" \
-                    "${lazygit_dir}/config.yml"
-    fi
-  fi
-
-  if command -v lazydocker >/dev/null 2>&1; then
-    doctor_config 'lazydocker config' "${SCRIPT_DIR}/../lazydocker/config.yml" \
-                  "$(lazydocker_config_dir)/config.yml"
   fi
 
   doctor_check_more_themes
@@ -2071,7 +2040,7 @@ install_cask() {
 
   # Where the cask would put its app: the artifact's "target", an absolute
   # path. The other .app strings in the JSON are source paths inside the
-  # download (artifacts/osx-arm64/ILSpy.app) or uninstall stanzas.
+  # download (a build directory, say) or uninstall stanzas.
   local apppath
   apppath="$(grep -o '"target": *"/[^"]*\.app"' <<< "$json" | head -1 | sed 's/^"target": *"//; s/"$//' || true)"
   if [[ -n "$apppath" && -d "$apppath" ]]; then
@@ -2353,7 +2322,9 @@ fi
 
 # mise global runtimes - node, go and java from one shared list, so the three
 # platforms cannot drift apart. `mise use -g` merges into the user's global
-# config rather than replacing it, so a tool added by hand survives.
+# config rather than replacing it, so a tool added by hand survives. A
+# version set there to something else is left alone, unless it is one this list
+# used to name (`was:`).
 MISE_TOOLS_FILE="${SCRIPT_DIR}/../mise/tools.conf"
 phase 'mise - global runtimes'
 if ! command -v mise >/dev/null 2>&1; then
@@ -2361,18 +2332,21 @@ if ! command -v mise >/dev/null 2>&1; then
 elif [[ ! -r "$MISE_TOOLS_FILE" ]]; then
   result 'failed' 'mise runtimes' "not found at $MISE_TOOLS_FILE"
 else
-  _mise_have="$(mise ls -g 2>/dev/null | awk '{print $1}' || true)"
-  while IFS= read -r _entry || [[ -n "$_entry" ]]; do
-    _entry="${_entry%%#*}"
-    _entry="$(printf '%s' "$_entry" | tr -d '[:space:]')"
+  while IFS= read -r _line || [[ -n "$_line" ]]; do
+    _line="${_line%%#*}"
+    read -r _entry _was <<< "${_line//$'\r'/}" || true
     [[ -z "$_entry" ]] && continue
     _tool="${_entry%%@*}"
-    if grep -qx "$_tool" <<< "$_mise_have"; then
+    # The version asked for, not the one it resolves to. Unset is an error.
+    _have="$(mise config get -g "tools.${_tool}" 2>/dev/null || true)"
+    if [[ "$_have" == "${_entry#*@}" ]]; then
       result 'current' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo installed)"
+    elif [[ -n "$_have" && "$_was" != "was:${_have}" ]]; then
+      result 'present' "$_entry" "$(tr '\n' ' ' <<< "$_have")- yours, left alone"
     elif [[ "$DRY_RUN" == "yes" ]]; then
-      result 'would-install' "$_entry" "mise use -g $_entry"
+      result "would-$([[ -n "$_have" ]] && echo upgrade || echo install)" "$_entry" "mise use -g $_entry"
     elif mise use -g "$_entry" >/dev/null 2>&1; then
-      result 'installed' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo ok)"
+      result "$([[ -n "$_have" ]] && echo upgraded || echo installed)" "$_entry" "${_have:+${_have} -> }$(mise current "$_tool" 2>/dev/null || echo ok)"
     else
       result 'failed' "$_entry" "run by hand: mise use -g $_entry"
     fi
@@ -2728,8 +2702,6 @@ FZF_TAB_PREVIEWS
     echo 'command -v duf    >/dev/null && alias df="duf"'
     # doggo answers the same questions as dig and prints them as a table.
     echo 'command -v doggo  >/dev/null && alias dig="doggo"'
-    echo 'command -v lazygit >/dev/null && alias lg="lazygit"'
-    echo 'command -v lazydocker >/dev/null && alias lzd="lazydocker"'
     # Neovim with LazyVim is the editor: vim and vi open it, and so does
     # anything that asks $EDITOR - git, Ctrl-X Ctrl-E.
     echo 'if command -v nvim >/dev/null; then'
@@ -3079,14 +3051,12 @@ else
   done
 fi
 
-# Theme activation - k9s and lazygit
+# Theme activation - k9s
 #
 # The theme file is the repo's and is copied like every config above. The key
 # that *names* it is not: k9s rewrites its config.yaml on every quit, so that
 # file cannot be owned here. The key in it is set only when it is unset - a
 # theme you picked is a choice, the same rule the git config below follows.
-# lazygit has no separate theme file at all, so there the whole config.yml is
-# the repo's.
 
 # set_yaml_key <file> <yq path> <value> <label> [default] - set one key, only
 # when unset. yq is in the cli group on all three platforms; without it the
@@ -3163,7 +3133,7 @@ else
   set_yaml_key "$_K9S_CFG" '.k9s.liveViewAutoRefresh' 'true' 'k9s liveViewAutoRefresh' 'false'
   set_yaml_key "$_K9S_CFG" '.k9s.skipLatestRevCheck' 'true' 'k9s skipLatestRevCheck' 'false'
   # Plugins and aliases are files k9s never writes after creating them, so
-  # both are the repo's whole, like lazygit's config.yml.
+  # both are the repo's whole.
   deploy_owned_config "${K9S_SOURCE}/plugins.yaml" "$_K9S_PLUGINS" 'k9s plugins'
   deploy_owned_config "${K9S_SOURCE}/aliases.yaml" "$_K9S_ALIASES" 'k9s aliases'
 fi
@@ -3189,33 +3159,6 @@ else
                       "${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config" 'yt-dlp config'
 fi
 
-# lazygit config. Its colours live in the one config file, so there is no theme
-# to copy beside it: config.yml is the repo's, and a run replaces a copy that
-# has drifted from it. The first replacement of a config that was not ours is
-# kept as .bak - the courtesy Deploy-ManagedFile already does on Windows.
-LAZYGIT_SOURCE="${SCRIPT_DIR}/../lazygit"
-phase 'lazygit config'
-if ! command -v lazygit >/dev/null 2>&1; then
-  result 'missing' 'lazygit config' 'lazygit is not installed'
-else
-  _lazygit_dir="$(lazygit --print-config-dir 2>/dev/null || true)"
-  if [[ -z "$_lazygit_dir" ]]; then
-    result 'failed' 'lazygit config' 'lazygit --print-config-dir said nothing'
-  else
-    deploy_owned_config "${LAZYGIT_SOURCE}/config.yml" "${_lazygit_dir}/config.yml" 'lazygit config'
-  fi
-fi
-
-# lazydocker config - the same shape as lazygit's: the theme is gui.theme in
-# the one config file, so the whole file is the repo's.
-phase 'lazydocker config'
-if ! command -v lazydocker >/dev/null 2>&1; then
-  result 'missing' 'lazydocker config' 'lazydocker is not installed'
-else
-  deploy_owned_config "${SCRIPT_DIR}/../lazydocker/config.yml" \
-                      "$(lazydocker_config_dir)/config.yml" 'lazydocker config'
-fi
-
 # zsh-syntax-highlighting theme. The file only sets ZSH_HIGHLIGHT_STYLES; the
 # zsh fragment sources it just before the plugin, which keeps any style that
 # is already set. Deployed even while the fragment is off, so turning ZSH_ENABLED
@@ -3230,7 +3173,7 @@ else
 fi
 
 # eza theme. eza reads theme.yml whenever it exists and has no key that names
-# it, so the whole file is the repo's, as lazygit's config.yml is.
+# it, so the whole file is the repo's.
 phase 'eza theme'
 if ! command -v eza >/dev/null 2>&1; then
   result 'missing' 'eza theme' 'eza is not installed'

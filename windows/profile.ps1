@@ -11,7 +11,6 @@ $PSDefaultParameterValues['*:Encoding'] = 'utf8'
 # PSReadLine
 # https://learn.microsoft.com/powershell/module/psreadline
 Import-Module PSReadLine -MinimumVersion 2.4.5 -Force -ErrorAction SilentlyContinue
-Import-Module CompletionPredictor -ErrorAction SilentlyContinue
 
 try {
     Set-PSReadLineOption -PredictionSource HistoryAndPlugin -ErrorAction Stop
@@ -173,18 +172,6 @@ if (Get-Command duf -ErrorAction SilentlyContinue) {
 # https://github.com/mr-karan/doggo
 if (Get-Command doggo -ErrorAction SilentlyContinue) {
     function dig { doggo @args }
-}
-
-# lazygit -- git TUI; lg is the name its own README suggests.
-# https://github.com/jesseduffield/lazygit
-if (Get-Command lazygit -ErrorAction SilentlyContinue) {
-    function lg { lazygit @args }
-}
-
-# lazydocker -- the same TUI for containers; lzd is its README's name.
-# https://github.com/jesseduffield/lazydocker
-if (Get-Command lazydocker -ErrorAction SilentlyContinue) {
-    function lzd { lazydocker @args }
 }
 
 # Neovim with LazyVim is the editor: vim and vi open it, and so does anything

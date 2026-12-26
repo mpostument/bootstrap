@@ -34,8 +34,8 @@ which reports `x86_64` on Apple silicon under Rosetta.
 10. **Schedule** — a launchd agent that re-runs all of the above daily.
     Skip with `--skip-schedule`.
 
-`pyenv`, `pyenv-virtualenv`, `tofuenv`, `nvm`, `dotnet-sdk`, `claude-code` and
-`antigravity-cli` are Homebrew packages here, not separate phases as on Linux.
+`pyenv`, `pyenv-virtualenv`, `tofuenv`, `nvm`, `dotnet-sdk` and
+`claude-code` are Homebrew packages here, not separate phases as on Linux.
 
 ## Options
 

@@ -807,7 +807,7 @@ PWSH
     # would have said.
     cat > "$TMP/doctor-win.ps1" <<'PWSH'
 $src = Get-Content -Raw "$env:T_ROOT/windows/bootstrap.ps1"
-$start = $src.IndexOf('function Test-DoctorWorkflow'); $end = $src.IndexOf('function Get-LazydockerConfigDir')
+$start = $src.IndexOf('function Test-DoctorWorkflow'); $end = $src.IndexOf('function Test-DoctorFile')
 Invoke-Expression $src.Substring($start, $end - $start)
 $script:seen = @()
 function Add-DoctorOk     { param($Id, $Detail) $script:seen += "ok:$Id" }
@@ -831,18 +831,41 @@ PWSH
     contains 'windows doctor: an empty list is broken'    'emptylist=broken:tools' "$win_doc"
     contains 'windows doctor: no fzf is a note, not a failure' 'nofzf=ok:tools,ok:ports,note:workflow pickers' "$win_doc"
     contains "windows doctor: Ghostscript's gs is a note" 'note:gs' "$win_doc"
+
+    # What `pymanager list` says, read under the StrictMode bootstrap.ps1 runs
+    # in: `unmanaged` is missing from a runtime the manager installed itself.
+    cat > "$TMP/python-win.ps1" <<'PWSH'
+Set-StrictMode -Version Latest
+$src = Get-Content -Raw "$env:T_ROOT/windows/bootstrap.ps1"
+$start = $src.IndexOf('function Get-PythonRuntime'); $end = $src.IndexOf('function Get-CatalogItems')
+Invoke-Expression $src.Substring($start, $end - $start)
+function Invoke-Native { param($Script) & $Script }
+function pymanager { 'a notice'; $script:json }
+function Seen { $r = Get-PythonRuntime -Tag '3.15'; if ($r) { '{0}/{1}' -f $r.Version, $r.Managed } else { 'none' } }
+$own = '{"company":"PythonCore","sort-version":"3.15.3"}'
+$classic = '{"company":"PythonCore","sort-version":"3.15.2","unmanaged":1}'
+$script:json = '{"versions": [' + $own + ']}';                  "own=$(Seen)"
+$script:json = '{"versions": [' + $classic + ']}';              "classic=$(Seen)"
+$script:json = '{"versions": [' + $classic + ',' + $own + ']}'; "both=$(Seen)"
+$script:json = '{"versions": []}';                              "empty=$(Seen)"
+PWSH
+    win_py="$(T_ROOT="$(native_path "$ROOT")" pwsh -NoProfile -File "$(native_path "$TMP")/python-win.ps1" 2>&1)"
+    contains "windows: the manager's own Python is managed" 'own=3.15.3/True' "$win_py"
+    contains 'windows: a classic Python is not managed'     'classic=3.15.2/False' "$win_py"
+    contains "windows: the manager's Python wins over it"    'both=3.15.3/True' "$win_py"
+    contains 'windows: no Python is no error'               'empty=none' "$win_py"
   fi
 fi
 
 # ---------------------------------------------------------- theme activation --
 #
-# k9s and lazygit are themed by deploying one file and, for k9s, setting one key.
+# k9s is themed by deploying one file and setting one key.
 # The deploy is a copy like any other; the key is the part with a rule - set it
 # when it is unset, leave a choice of somebody's alone - so that is what is
 # driven here, with the real functions and scratch files.
 
 if section 'theme activation'; then
-  for f in k9s/skins/catppuccin-mocha.yaml lazygit/config.yml lazydocker/config.yml; do
+  for f in k9s/skins/catppuccin-mocha.yaml; do
     [[ -s "${ROOT}/$f" ]] && ok "$f is in the repo" || bad "$f is in the repo" 'a non-empty file' 'missing or empty'
   done
 
@@ -925,12 +948,11 @@ if section 'theme activation'; then
                     || ok '--dry-run writes no config.yaml'
   fi
 
-  # The skin and the lazygit and lazydocker configs have to parse, or k9s,
-  # lazygit and lazydocker reject them at startup and the colours silently stay
-  # default.
+  # The k9s and kubecolor files have to parse, or both reject them at startup
+  # and the colours silently stay default.
   if command -v yq >/dev/null 2>&1; then
     for f in k9s/skins/catppuccin-mocha.yaml k9s/plugins.yaml k9s/aliases.yaml \
-             kubecolor/color.yaml lazygit/config.yml lazydocker/config.yml; do
+             kubecolor/color.yaml; do
       if yq -e '.' "${ROOT}/$f" >/dev/null 2>&1; then ok "$f is valid YAML"
       else bad "$f is valid YAML" 'parses' "$(yq '.' "${ROOT}/$f" 2>&1 | head -1)"; fi
     done

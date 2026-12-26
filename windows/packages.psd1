@@ -32,8 +32,6 @@
                 'bootandy.dust'
                 'muesli.duf'
                 'MrKaran.Doggo'
-                'JesseDuffield.lazygit'
-                'JesseDuffield.Lazydocker'
                 'Neovim.Neovim'
                 'tree-sitter.tree-sitter-cli'
             )
@@ -51,11 +49,12 @@
                 # `wsl --install -d Ubuntu-26.04` when no Ubuntu distro exists.
                 'Microsoft.WSL'
                 'SUSE.RancherDesktop'
-                'Python.Python.3.15'
-                'Python.Launcher'
+                # `py` and `python`. Python itself is not a package here: this
+                # installs the version in `Python` below, and there is no classic
+                # installer, which winget's Python.Python.* wrap, from 3.16 on.
+                'Python.PythonInstallManager'
                 'DenoLand.Deno'
-                'Microsoft.DotNet.SDK.10'
-                'icsharpcode.ILSpy'
+                'Microsoft.DotNet.SDK.11'
                 # node, go and java are not here: they come from
                 # mise/tools.conf at the repo root, the one list all three
                 # platforms share.
@@ -63,31 +62,21 @@
                 'astral-sh.uv'
                 # Anthropic.Claude below (in apps) is the desktop chat app;
                 # this is the terminal agent itself, a portable winget package landing
-                # claude.exe. Google's Antigravity CLI is the same shape.
+                # claude.exe.
                 'Anthropic.ClaudeCode'
-                'Google.AntigravityCLI'
-                # Local LLM runtime: `ollama run <model>`. A per-user installer
-                # that also starts a tray app at sign-in.
-                'Ollama.Ollama'
             )
         }
 
         @{
             Name        = 'infra'
-            Description = 'Configuration management and linting'
+            Description = 'Git hooks'
             Packages    = @(
-                'Terraform-docs.Terraform-docs'
                 'j178.Prek'
             )
-            # Python CLIs, each in its own environment through `uv tool`, the
-            # same shape as GROUP_infra_UV in linux/packages.conf. None of these
-            # has a usable winget package; uv comes from the dev group above.
-            # "name" or "name|extra arguments for uv tool install".
-            # ansible and ansible-lint stay off: ansible-core does not run on
-            # Windows natively, and ansible-lint stands on it.
-            UvTools     = @(
-                'yamllint'
-            )
+            # Python CLIs with no winget package go in a UvTools list here, each
+            # in its own environment through `uv tool`, the same shape as
+            # GROUP_infra_UV in linux/packages.conf. ansible and ansible-lint
+            # stay off: ansible-core does not run on Windows natively.
         }
 
         @{
@@ -111,7 +100,6 @@
             Packages    = @(
                 'BlenderFoundation.Blender'
                 'Unity.UnityHub'
-                'Celsys.ClipStudioPaint'
                 'NickeManarin.ScreenToGif'
                 'Flameshot.Flameshot'
                 'OBSProject.OBSStudio'
@@ -131,9 +119,7 @@
                 # UniGetUI has no cask or flatpak: macOS and Linux install the
                 # .app and .deb from its GitHub release instead.
                 'Devolutions.UniGetUI'
-                # Portmaster and OneCommander below are Windows-only: neither ships a
-                # Linux or macOS build the other manifests can use.
-                'Safing.Portmaster'
+                # Windows-only: it ships no Linux or macOS build.
                 'MilosParipovic.OneCommander'
                 'Valve.Steam'
                 'Telegram.TelegramDesktop'
@@ -165,6 +151,10 @@
         'astral-sh.uv'
         'jdx.mise'
     )
+
+    # The Python that Python.PythonInstallManager installs and keeps on its latest
+    # patch release: `py install <this>`.
+    Python = '3.15'
 
     Pins = @{
     }
@@ -251,7 +241,7 @@
         TerminalPwshGuid  = '{574e775e-4f2a-5b96-ac1e-a2962a402336}'
         TerminalSetPwshDefault = $true
         Modules51         = @('PSReadLine', 'PSFzf')
-        Modules7          = @('PSReadLine', 'PSFzf', 'CompletionPredictor')
+        Modules7          = @('PSReadLine', 'PSFzf')
         PSReadLineMinimum = '2.4.5'
     }
 

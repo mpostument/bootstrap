@@ -35,7 +35,8 @@ once running, but cannot clear it from the file you are starting.
 
 1. **Packages** — installs or upgrades everything in `packages.psd1` via winget.
 2. **Python tools** — each group's `UvTools` entries, through `uv tool`: one
-   environment per tool, for the CLIs winget has no package for.
+   environment per tool, for the CLIs winget has no package for. Python itself
+   comes from the Python install manager, in the version `Python` names.
 3. **Housekeeping** — prunes the installers winget downloaded and left in the
    temp cache. Skip with `-SkipCleanup`.
 4. **Externally managed software** — detects and reports, changes nothing.
@@ -90,6 +91,9 @@ directory to your **user** `PATH`. Set `AddToPath = $false` in the manifest's
 **`Groups[].UvTools`** — Python CLIs with no usable winget package, each in its
 own environment through `uv tool`, the same shape as `GROUP_*_UV` in
 `linux/packages.conf`. An entry is `name` or `name|extra arguments`.
+
+**`Python`** — the version the Python install manager installs and keeps on its
+latest patch release.
 
 **`Pins`** — hands-off in both directions. Prefer a release channel that
 encodes the rule (`OpenJS.NodeJS.LTS`) over a pin. Every pin carries a written

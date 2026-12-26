@@ -1,6 +1,6 @@
 # theme.yml - eza's colours, managed by the bootstrap on every platform. The
 # same palette as starship.toml, the bat theme and the ghostty config, with
-# blue as the accent, as in the lazygit config.
+# blue as the accent.
 #
 # eza has no key that names a theme: it reads theme.yml from its config
 # directory whenever the file is there, so this whole file is the repo's and a

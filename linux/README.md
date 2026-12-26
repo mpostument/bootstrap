@@ -36,7 +36,7 @@ none. Override with `--gui` or `--no-gui`.
 7. **.NET SDK** — Microsoft's install script into `$HOME/.dotnet`.
 8. **Release binaries** — upstream builds into `~/.local/bin`: the modern CLI
    bundle (bat, eza, fd, fzf, jq, yt-dlp and the rest), starship,
-   atuin, uv, carapace, and the Kubernetes and Terraform tools. The archive
+   atuin, uv, carapace, and the Kubernetes tools. The archive
    trails upstream by years for most of them, and Ubuntu 24.04 lacks several.
 9. **Python tools** — each group's `GROUP_*_UV` entries, through `uv tool`.
 10. **Ghostty** — the community `.deb` that ghostty.org points Debian and Ubuntu
@@ -45,17 +45,13 @@ none. Override with `--gui` or `--no-gui`.
     release, on desktop machines. It is in neither the archive nor Flathub.
 12. **Nerd Font** — Meslo, on desktop machines.
 13. **Claude Code** — Anthropic's script into `~/.local/bin`.
-14. **Antigravity CLI** — Google's script into `~/.local/bin`.
-15. **Ollama** — with the dev group, ollama.com's script into `/usr/local`,
-    with an `ollama.service` that starts at boot. Rerun only for a newer
-    release, because each install downloads about 1.4 GB.
-16. **zsh** — Starship, completion and the `ZSH_PLUGIN_REPOS` checkouts,
+14. **zsh** — Starship, completion and the `ZSH_PLUGIN_REPOS` checkouts,
     plus a managed `~/.zshrc.bootstrap` sourced from your own `.zshrc`.
-17. **Prompt config** — `starship.toml` from the repo root to
+15. **Prompt config** — `starship.toml` from the repo root to
     `~/.config/starship.toml`, the same file all three platforms deploy.
-18. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
+16. **bat config** — `bat/config` and the Catppuccin Mocha theme from the repo
     root, the palette starship, ghostty, atuin and delta all render in.
-19. **Schedule** — a systemd system timer that re-runs this script daily.
+17. **Schedule** — a systemd system timer that re-runs this script daily.
 
 ## Options
 
@@ -114,7 +110,7 @@ third-party repositories (VS Code, Docker, kubectl and the rest under
  >   [■] git                              1:2.43.0         required
      [x] git-lfs                          3.4.1
    [-] releases                    28/29
-     [ ] fx                               -                release
+     [ ] deno                             -                release
 ```
 
 Up/Down or j/k move, PgUp/PgDn and Home/End jump; Space ticks a package, or on

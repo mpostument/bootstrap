@@ -89,7 +89,7 @@ function Invoke-Native {
 # The parameters as given, for the rerun after an update.
 $script:BoundParams = @{} + $PSBoundParameters
 
-$script:BootstrapVersion = '2.9.1'
+$script:BootstrapVersion = '2.10.0'
 
 if ($ShowVersion) {
     Write-Output $script:BootstrapVersion
@@ -107,8 +107,6 @@ $script:KubecolorSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'kubec
 $script:YtDlpSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'yt-dlp'
 $script:CarapaceSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'carapace'
 $script:K9sSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'k9s'
-$script:LazygitSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'lazygit'
-$script:LazydockerSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'lazydocker'
 $script:EzaSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'eza'
 $script:NvimSource = Join-Path (Split-Path $script:ToolRoot -Parent) 'nvim'
 # The Neovim config files the repo owns, relative to the nvim directory; the
@@ -721,18 +719,6 @@ function Test-DoctorWorkflow {
     }
 }
 
-function Get-LazydockerConfigDir {
-    # Where lazydocker reads config.yml. It has no --print-config-dir, so this
-    # is its own lookup (pkg/config/app_config.go): $env:CONFIG_DIR wins, then
-    # the legacy jesseduffield\lazydocker directory if one exists, then
-    # lazydocker under the config home - XDG_CONFIG_HOME, or %APPDATA%.
-    if ($env:CONFIG_DIR) { return $env:CONFIG_DIR }
-    $configHome = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { $env:APPDATA }
-    $legacy = Join-Path $configHome 'jesseduffield\lazydocker'
-    if (Test-Path -LiteralPath $legacy -PathType Container) { return $legacy }
-    return (Join-Path $configHome 'lazydocker')
-}
-
 function Test-DoctorFile {
     # Config this script deploys by copying: if the copy has drifted, a later
     # run will replace it, so the honest verdict is "differs", not "broken".
@@ -781,23 +767,6 @@ function Test-DoctorThemes {
                 Add-DoctorNote 'k9s ui.skin' ("{0} - yours, not the repo's" -f $skin)
             }
         }
-    }
-
-    if (Get-Command lazygit -ErrorAction SilentlyContinue) {
-        $dir = (Invoke-Native { & lazygit --print-config-dir 2>$null } | Select-Object -First 1)
-        if (-not $dir) {
-            Add-DoctorBroken 'lazygit config' 'lazygit --print-config-dir said nothing'
-        } else {
-            Test-DoctorFile -Label 'lazygit config' `
-                -Source (Join-Path $script:LazygitSource 'config.yml') `
-                -Target (Join-Path $dir.Trim() 'config.yml')
-        }
-    }
-
-    if (Get-Command lazydocker -ErrorAction SilentlyContinue) {
-        Test-DoctorFile -Label 'lazydocker config' `
-            -Source (Join-Path $script:LazydockerSource 'config.yml') `
-            -Target (Join-Path (Get-LazydockerConfigDir) 'config.yml')
     }
 
     if (Get-Command eza -ErrorAction SilentlyContinue) {
@@ -1725,6 +1694,21 @@ function Get-UvToolVersion {
     return ''
 }
 
+# The CPython of one version, as the install manager sees it, or nothing. Its own
+# install wins over one the classic installer left, as it does for `py`.
+function Get-PythonRuntime {
+    param([string]$Tag)
+    # The first run after an update prints a notice before the JSON.
+    # `unmanaged` is there only on a runtime the manager did not install.
+    $json = @(Invoke-Native { & pymanager list -f=json $Tag 2>$null }) | Where-Object { "$_".StartsWith('{') } | Select-Object -First 1
+    if (-not $json) { return }
+    @(($json | ConvertFrom-Json).versions) |
+        Where-Object { $_.company -eq 'PythonCore' } |
+        ForEach-Object { [pscustomobject]@{ Version = $_.'sort-version'; Managed = -not $_.PSObject.Properties['unmanaged'] } } |
+        Sort-Object -Property Managed -Descending |
+        Select-Object -First 1
+}
+
 function Get-CatalogItems {
     param($Manifest)
     foreach ($g in $Manifest.Groups) {
@@ -2349,6 +2333,57 @@ if ($uvEntries.Count -gt 0) {
     }
 }
 
+# Python - the manifest's version, from the Python install manager rather than
+# winget: Python.Python.* wrap the classic installer, which ends with 3.15.
+# Follows Python.PythonInstallManager in the pick. `pymanager`, not `py`: the
+# old launcher answers to `py` too, and wins while it is installed. A Python of
+# the same version from the classic installer is reported and left alone - both
+# would register as the same PythonCore version.
+$pythonId = 'Python.PythonInstallManager'
+$pythonInRun = @($selected | Where-Object { $_.Packages -contains $pythonId }).Count -gt 0
+if ($pythonInRun -and $manifest.Python -and (Test-ItemWanted -Id $pythonId -Selection $selection)) {
+    $pythonTag = [string]$manifest.Python
+    $pythonLabel = 'Python {0}' -f $pythonTag
+    Write-Phase 'Python - from the Python install manager'
+    if (-not (Get-Command pymanager -ErrorAction SilentlyContinue)) {
+        if ($WhatIfPreference) {
+            Add-Result -Group 'python' -Id $pythonLabel -Action 'would-install' -Detail ('pymanager install {0}' -f $pythonTag)
+        } else {
+            Add-Result -Group 'python' -Id $pythonLabel -Action 'missing' `
+                -Detail ('pymanager is not on PATH - open a new terminal after {0} installs, then run again' -f $pythonId)
+        }
+    } else {
+        $runtime = Get-PythonRuntime -Tag $pythonTag
+        if ($runtime -and -not $runtime.Managed) {
+            Add-Result -Group 'python' -Id $pythonLabel -Action 'present' `
+                -Detail ('{0} from the classic installer, left alone - winget uninstall Python.Python.{1} to switch' -f $runtime.Version, $pythonTag)
+        } elseif ($runtime -and $SkipUpgrade) {
+            Add-Result -Group 'python' -Id $pythonLabel -Action 'skipped' -Detail $runtime.Version
+        } elseif (-not $PSCmdlet.ShouldProcess($pythonLabel, 'pymanager install')) {
+            if ($runtime) {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'present' -Detail ('{0} - would run pymanager install --update' -f $runtime.Version)
+            } else {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'would-install' -Detail ('pymanager install {0}' -f $pythonTag)
+            }
+        } else {
+            $pythonArgs = @('install', '--yes')
+            if ($runtime) { $pythonArgs += '--update' }
+            Invoke-Native { & pymanager @pythonArgs $pythonTag *> $null }
+            $pythonExit = $LASTEXITCODE
+            $now = Get-PythonRuntime -Tag $pythonTag
+            if ($pythonExit -ne 0 -or -not $now) {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'failed' -Detail ('run by hand: pymanager {0} {1}' -f ($pythonArgs -join ' '), $pythonTag)
+            } elseif (-not $runtime) {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'installed' -Detail $now.Version
+            } elseif ($now.Version -eq $runtime.Version) {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'current' -Detail $now.Version
+            } else {
+                Add-Result -Group 'python' -Id $pythonLabel -Action 'upgraded' -Detail ('{0} -> {1}' -f $runtime.Version, $now.Version)
+            }
+        }
+    }
+}
+
 # WSL - an Ubuntu distro, through `wsl --install`, not winget: Canonical.Ubuntu
 # installs an Ubuntu 22.04 image from January 2022, and the versioned ids stop
 # at 24.04. Only when no Ubuntu distro exists, so the daily run never adds a
@@ -2407,21 +2442,30 @@ if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
     Add-Result -Group 'mise' -Id 'mise runtimes' -Action 'failed' `
         -Detail ('not found at {0}' -f $miseToolsFile)
 } else {
-    $miseHave = @(Invoke-Native { & mise ls -g 2>$null } | ForEach-Object { ($_ -split '\s+')[0] })
     $entries = @(Get-Content $miseToolsFile |
         ForEach-Object { ($_ -split '#')[0].Trim() } |
         Where-Object { $_ })
 
-    foreach ($entry in $entries) {
-        $tool = $entry.Split('@')[0]
-        if ($miseHave -contains $tool) {
+    foreach ($line in $entries) {
+        # `tool@version`, then maybe `was:<version>`: the one this list named
+        # before, which is replaced. Any other version is the user's.
+        $entry, $was = $line -split '\s+', 2
+        $tool, $want = $entry.Split('@', 2)
+        # The version asked for, not the one it resolves to. Empty means unset.
+        $have = (@(Invoke-Native { & mise config get -g "tools.$tool" 2>$null }) -join ' ').Trim()
+        if ($have -eq $want) {
             Add-Result -Group 'mise' -Id $entry -Action 'current' -Detail (Invoke-Native { & mise current $tool 2>$null })
+        } elseif ($have -and $was -ne "was:$have") {
+            Add-Result -Group 'mise' -Id $entry -Action 'present' -Detail "$have - yours, left alone"
         } elseif (-not $PSCmdlet.ShouldProcess($entry, 'mise use -g')) {
-            Add-Result -Group 'mise' -Id $entry -Action 'would-install' -Detail ('mise use -g {0}' -f $entry)
+            $action = if ($have) { 'would-upgrade' } else { 'would-install' }
+            Add-Result -Group 'mise' -Id $entry -Action $action -Detail ('mise use -g {0}' -f $entry)
         } else {
             Invoke-Native { & mise use -g $entry *> $null }
             if ($LASTEXITCODE -eq 0) {
-                Add-Result -Group 'mise' -Id $entry -Action 'installed' -Detail (Invoke-Native { & mise current $tool 2>$null })
+                $now = Invoke-Native { & mise current $tool 2>$null }
+                if ($have) { Add-Result -Group 'mise' -Id $entry -Action 'upgraded' -Detail "$have -> $now" }
+                else { Add-Result -Group 'mise' -Id $entry -Action 'installed' -Detail $now }
             } else {
                 Add-Result -Group 'mise' -Id $entry -Action 'failed' -Detail ('run by hand: mise use -g {0}' -f $entry)
             }
@@ -2441,8 +2485,10 @@ if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
         -Group 'mise' -Label 'GOPATH/bin on PATH'
 
     # JAVA_HOME, for Gradle, Maven and the IDEs that read it rather than PATH.
-    $javaEntry = $entries | Where-Object { $_ -like 'java@*' } | Select-Object -First 1
-    if ($javaEntry) {
+    # The version the global config names, which may be the user's own.
+    $javaWant = (@(Invoke-Native { & mise config get -g tools.java 2>$null }) -join ' ').Trim()
+    if ($javaWant) {
+        $javaEntry = "java@$javaWant"
         $javaHome = (Invoke-Native { & mise where $javaEntry 2>$null })
         if (-not $javaHome) {
             Add-Result -Group 'mise' -Id 'JAVA_HOME' -Action 'missing' -Detail ('mise where {0} returned nothing' -f $javaEntry)
@@ -2712,13 +2758,10 @@ if ($SkipShell) {
     }
 
 
-    # k9s skin, and lazygit's config. The two themes this platform shares with
-    # Linux and macOS.
+    # k9s skin, shared with Linux and macOS.
     #
     # The skin file is the repo's; the key that names it is not, because k9s
-    # rewrites config.yaml on every quit. lazygit has no separate theme file at
-    # all, so there the whole config.yml is the repo's and Deploy-ManagedFile's
-    # usual .bak keeps whatever was there first.
+    # rewrites config.yaml on every quit.
     if (Get-Command k9s -ErrorAction SilentlyContinue) {
         $k9sPaths = Get-K9sPaths
         if (-not $k9sPaths) {
@@ -2736,7 +2779,7 @@ if ($SkipShell) {
                     -Label ('k9s {0}' -f ($key -replace '^\.k9s\.', ''))
             }
             # Plugins and aliases are files k9s never writes after creating
-            # them, so both are the repo's whole, like lazygit's config.yml.
+            # them, so both are the repo's whole.
             # Every plugin runs a program, not a shell line, so the file is
             # the same one Linux and macOS get.
             Deploy-ManagedFile -Source (Join-Path $script:K9sSource 'plugins.yaml') -Target $k9sPaths.Plugins `
@@ -2746,19 +2789,6 @@ if ($SkipShell) {
         }
     } else {
         Add-Result -Group 'shell' -Id 'k9s skin' -Action 'missing' -Detail 'k9s is not installed'
-    }
-
-    if (Get-Command lazygit -ErrorAction SilentlyContinue) {
-        $lazygitDir = (Invoke-Native { & lazygit --print-config-dir 2>$null } | Select-Object -First 1)
-        if (-not $lazygitDir) {
-            Add-Result -Group 'shell' -Id 'lazygit config' -Action 'failed' -Detail 'lazygit --print-config-dir said nothing'
-        } else {
-            Deploy-ManagedFile -Source (Join-Path $script:LazygitSource 'config.yml') `
-                -Target (Join-Path $lazygitDir.Trim() 'config.yml') `
-                -Group 'shell' -Label 'lazygit config' -Marker 'managed by the bootstrap'
-        }
-    } else {
-        Add-Result -Group 'shell' -Id 'lazygit config' -Action 'missing' -Detail 'lazygit is not installed'
     }
 
     # kubecolor's theme - Catppuccin Mocha, so kubectl output matches the k9s
@@ -2782,18 +2812,8 @@ if ($SkipShell) {
         Add-Result -Group 'shell' -Id 'yt-dlp config' -Action 'missing' -Detail 'yt-dlp is not installed'
     }
 
-    # lazydocker's config - the same shape as lazygit's: the theme is gui.theme
-    # in the one config file, so the whole file is the repo's.
-    if (Get-Command lazydocker -ErrorAction SilentlyContinue) {
-        Deploy-ManagedFile -Source (Join-Path $script:LazydockerSource 'config.yml') `
-            -Target (Join-Path (Get-LazydockerConfigDir) 'config.yml') `
-            -Group 'shell' -Label 'lazydocker config' -Marker 'managed by the bootstrap'
-    } else {
-        Add-Result -Group 'shell' -Id 'lazydocker config' -Action 'missing' -Detail 'lazydocker is not installed'
-    }
-
     # eza's theme. There is no key that names it, so theme.yml is the repo's,
-    # as lazygit's config.yml is, and the usual .bak keeps what was there.
+    # and the usual .bak keeps what was there.
     if (Get-Command eza -ErrorAction SilentlyContinue) {
         Deploy-ManagedFile -Source (Join-Path $script:EzaSource 'theme.yml') -Target (Get-EzaThemeFile) `
             -Group 'shell' -Label 'eza theme' -Marker 'managed by the bootstrap'

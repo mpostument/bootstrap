@@ -20,6 +20,52 @@ versioning is [SemVer](https://semver.org/spec/v2.0.0.html), read as:
 - **minor** — packages added or removed, new flags, new behaviour.
 - **patch** — fixes that change nothing about how you call it.
 
+## [2.10.0]
+
+### Added
+
+- **Terraform**, from `mise/tools.conf`: the latest version on all three platforms.
+  A project's `mise.toml` can pin another one.
+
+### Changed
+
+- **.NET SDK 11** (`Microsoft.DotNet.SDK.11`) replaces 10. Both are supported
+  until 2028-11-14. The installed SDK 10 stays but is no longer upgraded:
+  `winget uninstall Microsoft.DotNet.SDK.10` once no `global.json` pins it.
+- **Python comes from the Python install manager**:
+  `Python.PythonInstallManager` replaces `Python.Python.3.15` and
+  `Python.Launcher`, and a new phase installs the version in the manifest's
+  new `Python` key and keeps it on the latest patch. Upstream deprecated the
+  classic installer, and Python 3.16 will not have one. A 3.15 from the classic
+  installer is reported and left alone. To switch: `winget uninstall
+  Python.Launcher`, whose `py` otherwise wins, then `winget uninstall
+  Python.Python.3.15` and run again. Packages installed into the old Python with
+  pip go with it, and virtual environments made from it have to be recreated.
+
+### Removed
+
+- **Clip Studio Paint** from the `creative` group. The copy already installed
+  stays: `winget uninstall Celsys.ClipStudioPaint`.
+- **Antigravity CLI, ILSpy and Ollama** from the `dev` group and **Portmaster**
+  from `apps`. Nothing installed is removed: `winget uninstall` each of
+  `Google.AntigravityCLI`, `icsharpcode.ILSpy`, `Ollama.Ollama` and
+  `Safing.Portmaster`.
+- **lazygit and lazydocker** from the `cli` group, with their configs, the steps
+  and doctor checks for them, and the `lg` and `lzd` functions. To clean up:
+  `winget uninstall` `JesseDuffield.lazygit` and `JesseDuffield.Lazydocker`, then
+  delete `lazygit` and `lazydocker` under `%LOCALAPPDATA%` and `%APPDATA%`.
+- **CompletionPredictor**, without a release since May 2023. Predictions come from
+  history. `Uninstall-PSResource CompletionPredictor` removes the module.
+- **tflint, terraform-docs and yamllint**, unused. Nothing installed is removed.
+  To clean up: `mise unuse -g tflint`, `winget uninstall
+  Terraform-docs.Terraform-docs` and `uv tool uninstall yamllint`.
+
+### Fixed
+
+- **A machine set up with Java 21 now moves to 25.** The mise step looked only at
+  whether a tool was there, so the change in 2.9.0 never reached it and it was
+  reported `current`. A version you chose yourself is left alone and reported.
+
 ## [2.9.1]
 
 ### Fixed

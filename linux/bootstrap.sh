@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-BOOTSTRAP_VERSION='2.9.1'
+BOOTSTRAP_VERSION='2.10.0'
 BOOTSTRAP_PLATFORM='linux'
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -1133,7 +1133,7 @@ source "$MANIFEST"
 
 for required in PKG_GROUPS MANUAL TOOLS REPOS RELEASES ZSH_PLUGIN_REPOS \
                 DOTNET_ENABLED ZSH_ENABLED NERD_FONT_ENABLED CLAUDE_CODE_ENABLED \
-                ANTIGRAVITY_CLI_ENABLED MISE_ENABLED \
+                MISE_ENABLED \
                 AWSCLI_ENABLED GHOSTTY_ENABLED SCHEDULE_ENABLED HISTORY_SIZE HISTORY_FILE_SIZE; do
   declare -p "$required" >/dev/null 2>&1 || die "manifest is missing \$$required: $MANIFEST"
 done
@@ -1629,27 +1629,11 @@ doctor_config() {   # doctor_config <label> <repo copy> <deployed path>
   fi
 }
 
-# Where lazydocker reads config.yml. It has no --print-config-dir, so this is
-# its own lookup (pkg/config/app_config.go): $CONFIG_DIR wins, then the legacy
-# jesseduffield/lazydocker directory if one exists, then lazydocker/ under the
-# config home - XDG_CONFIG_HOME, or ~/.config.
-lazydocker_config_dir() {
-  local home="${XDG_CONFIG_HOME:-$HOME/.config}"
-  if [[ -n "${CONFIG_DIR:-}" ]]; then
-    printf '%s\n' "$CONFIG_DIR"
-  elif [[ -d "${home}/jesseduffield/lazydocker" ]]; then
-    printf '%s\n' "${home}/jesseduffield/lazydocker"
-  else
-    printf '%s\n' "${home}/lazydocker"
-  fi
-}
-
-# k9s's skin, which the bootstrap activates rather than owns, and the TUI
-# configs it owns whole. The failure worth catching with the skin is a theme
+# k9s's skin, which the bootstrap activates rather than owns. The failure worth catching with the skin is a theme
 # file deployed with nothing naming it: every install step says ok, and the
 # colours never change.
 doctor_check_themes() {
-  local skin lazygit_dir
+  local skin
   if ! command -v k9s >/dev/null 2>&1; then
     :
   elif ! tool_has_config k9s; then
@@ -1669,21 +1653,6 @@ doctor_check_themes() {
       '') doctor_broken 'k9s ui.skin' "unset in $_K9S_CFG - nothing tells k9s to use the skin" ;;
       *)  doctor_note 'k9s ui.skin' "$skin - yours, not the repo's" ;;
     esac
-  fi
-
-  if command -v lazygit >/dev/null 2>&1; then
-    lazygit_dir="$(lazygit --print-config-dir 2>/dev/null || true)"
-    if [[ -z "$lazygit_dir" ]]; then
-      doctor_broken 'lazygit config' 'lazygit --print-config-dir said nothing'
-    else
-      doctor_config 'lazygit config' "${SCRIPT_DIR}/../lazygit/config.yml" \
-                    "${lazygit_dir}/config.yml"
-    fi
-  fi
-
-  if command -v lazydocker >/dev/null 2>&1; then
-    doctor_config 'lazydocker config' "${SCRIPT_DIR}/../lazydocker/config.yml" \
-                  "$(lazydocker_config_dir)/config.yml"
   fi
 
   doctor_check_more_themes
@@ -1778,24 +1747,6 @@ doctor_check_schedule() {
   fi
 }
 
-# ollama.service is the vendor script's; a machine without systemd as init has
-# none, and the server is then `ollama serve` by hand.
-doctor_check_ollama() {
-  local exe
-  [[ "${OLLAMA_ENABLED:-no}" == "yes" ]] || return 0
-  exe="$(command -v ollama 2>/dev/null || true)"
-  [[ -z "$exe" && -x /usr/local/bin/ollama ]] && exe=/usr/local/bin/ollama
-  if [[ -z "$exe" ]]; then
-    doctor_broken 'ollama' 'not installed - the next run installs it with the dev group'
-  elif [[ ! -d /run/systemd/system ]] || ! systemctl cat ollama.service >/dev/null 2>&1; then
-    doctor_note 'ollama service' "no ollama.service - run \`ollama serve\` before using $exe"
-  elif systemctl is-active --quiet ollama.service 2>/dev/null; then
-    doctor_ok 'ollama service' 'active'
-  else
-    doctor_broken 'ollama service' 'ollama.service is not running - systemctl status ollama'
-  fi
-}
-
 run_doctor() {
   doctor_load_tools
 
@@ -1820,7 +1771,6 @@ run_doctor() {
 
   phase 'Doctor - runtimes and PATH'
   doctor_check_runtimes
-  doctor_check_ollama
 
   phase 'Doctor - deployed config'
   doctor_check_configs
@@ -3076,116 +3026,6 @@ else
   fi
 fi
 
-# Antigravity CLI
-
-if [[ "${ANTIGRAVITY_CLI_ENABLED:-no}" != "yes" ]]; then
-  phase 'Antigravity CLI - disabled in the manifest'
-else
-  phase 'Antigravity CLI'
-  agy_exe=""
-  if command -v agy >/dev/null 2>&1; then
-    agy_exe="$(command -v agy)"
-  elif [[ -x "${HOME}/.local/bin/agy" ]]; then
-    agy_exe="${HOME}/.local/bin/agy"
-  fi
-
-  if [[ -n "$agy_exe" ]]; then
-    agy_version="$("$agy_exe" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
-    result 'present' 'Antigravity CLI' "${agy_version:-installed} - self-updating, $agy_exe"
-  elif [[ "$DRY_RUN" == "yes" ]]; then
-    result 'would-install' 'Antigravity CLI' "$ANTIGRAVITY_CLI_INSTALLER"
-  else
-    mktemp_tracked antigravity_script
-    if curl -fsSL "$ANTIGRAVITY_CLI_INSTALLER" -o "$antigravity_script" 2>/dev/null &&
-       bash "$antigravity_script" >/dev/null 2>&1 &&
-       [[ -x "${HOME}/.local/bin/agy" ]]; then
-      result 'installed' 'Antigravity CLI' "$("${HOME}/.local/bin/agy" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo 'installed')"
-    else
-      result 'failed' 'Antigravity CLI' "installer failed: $ANTIGRAVITY_CLI_INSTALLER"
-    fi
-    rm -f "$antigravity_script"
-  fi
-fi
-
-# Ollama
-#
-# Not in the Debian archive, and not a RELEASES binary either: the tarball is
-# bin/ollama plus about 1.4 GB of GPU runtimes in lib/ollama, which the binary
-# finds beside itself. The vendor script lays that out under /usr/local and adds
-# an ollama user and an ollama.service that starts at boot - the counterpart of
-# the app macOS and Windows start at login. It is rerun only for a newer
-# release, since each run downloads the whole tarball. Where it finds an NVIDIA
-# or AMD GPU without a driver it installs one too; that is upstream's call.
-
-ollama_version() {   # ollama_version <exe> - the client's version, or nothing
-  local out
-  # With no server running the answer is "client version is X"; with an older
-  # server, the server's version comes first and the client's after it.
-  out="$("$1" --version 2>&1 || true)"
-  if grep -q 'client version' <<< "$out"; then
-    out="$(printf '%s\n' "$out" | grep 'client version')"
-  fi
-  printf '%s' "$out" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true
-}
-
-if [[ "${OLLAMA_ENABLED:-no}" != "yes" ]]; then
-  phase 'Ollama - disabled in the manifest'
-elif ! in_list dev "${selected[@]}"; then
-  phase 'Ollama - the dev group is not selected'
-else
-  phase 'Ollama - local LLM server, from the vendor script'
-  ollama_exe="$(command -v ollama 2>/dev/null || true)"
-  [[ -z "$ollama_exe" && -x /usr/local/bin/ollama ]] && ollama_exe=/usr/local/bin/ollama
-  ollama_have=""
-  [[ -n "$ollama_exe" ]] && ollama_have="$(ollama_version "$ollama_exe")"
-
-  # The vendor script installs to /usr/local/bin. Anything else - a snap, a
-  # distro package, a build of your own - came from somewhere else.
-  if [[ -n "$ollama_exe" && "$ollama_exe" != /usr/local/bin/ollama ]]; then
-    result 'present' 'ollama' "${ollama_have:-installed} - ${ollama_exe}, not the vendor script's, left alone"
-  elif [[ -n "$ollama_have" && "$SKIP_UPGRADE" == "yes" ]]; then
-    result 'skipped' 'ollama' "$ollama_have - --skip-upgrade"
-  else
-    ollama_tag="$(github_latest_tag ollama/ollama)"
-    ollama_want="${ollama_tag#v}"
-    if [[ -z "$ollama_want" ]]; then
-      if [[ -n "$ollama_have" ]]; then
-        result 'current' 'ollama' "$ollama_have (could not reach the GitHub API)"
-      else
-        result 'failed' 'ollama' 'could not reach the GitHub API for ollama/ollama'
-      fi
-    elif [[ "$ollama_have" == "$ollama_want" ]]; then
-      result 'current' 'ollama' "$ollama_have"
-    elif [[ "$DRY_RUN" == "yes" ]]; then
-      if [[ -n "$ollama_have" ]]; then
-        result 'would-upgrade' 'ollama' "$ollama_have -> $ollama_want"
-      else
-        result 'would-install' 'ollama' "$ollama_want into /usr/local, with ollama.service"
-      fi
-    elif ! command -v zstd >/dev/null 2>&1; then
-      # The tarball is .tar.zst; zstd is in the dev group's apt list.
-      result 'failed' 'ollama' 'zstd is not installed, and the release is a .tar.zst'
-    else
-      mktemp_tracked ollama_script
-      # OLLAMA_VERSION pins the download to the release compared against above.
-      # The script runs sudo itself, and as root under the timer.
-      if curl -fsSL "$OLLAMA_INSTALLER" -o "$ollama_script" 2>/dev/null &&
-         OLLAMA_VERSION="$ollama_want" sh "$ollama_script" >/dev/null 2>&1 &&
-         [[ -x /usr/local/bin/ollama ]]; then
-        ollama_now="$(ollama_version /usr/local/bin/ollama)"
-        if [[ -n "$ollama_have" ]]; then
-          result 'upgraded' 'ollama' "$ollama_have -> ${ollama_now:-$ollama_want}"
-        else
-          result 'installed' 'ollama' "${ollama_now:-$ollama_want}"
-        fi
-      else
-        result 'failed' 'ollama' "installer failed: $OLLAMA_INSTALLER"
-      fi
-      rm -f "$ollama_script"
-    fi
-  fi
-fi
-
 # mise
 
 mise_version() { "$1" --version 2>/dev/null | grep -oE '[0-9]{4}\.[0-9]+\.[0-9]+' | head -1 || true; }
@@ -3237,7 +3077,9 @@ fi
 
 # mise global runtimes - node, go and java from one shared list, so the three
 # platforms cannot drift apart. `mise use -g` merges into the user's global
-# config rather than replacing it, so a tool added by hand survives.
+# config rather than replacing it, so a tool added by hand survives. A
+# version set there to something else is left alone, unless it is one this list
+# used to name (`was:`).
 MISE_TOOLS_FILE="${SCRIPT_DIR}/../mise/tools.conf"
 phase 'mise - global runtimes'
 if ! command -v mise >/dev/null 2>&1; then
@@ -3245,18 +3087,21 @@ if ! command -v mise >/dev/null 2>&1; then
 elif [[ ! -r "$MISE_TOOLS_FILE" ]]; then
   result 'failed' 'mise runtimes' "not found at $MISE_TOOLS_FILE"
 else
-  _mise_have="$(mise ls -g 2>/dev/null | awk '{print $1}' || true)"
-  while IFS= read -r _entry || [[ -n "$_entry" ]]; do
-    _entry="${_entry%%#*}"
-    _entry="$(printf '%s' "$_entry" | tr -d '[:space:]')"
+  while IFS= read -r _line || [[ -n "$_line" ]]; do
+    _line="${_line%%#*}"
+    read -r _entry _was <<< "${_line//$'\r'/}" || true
     [[ -z "$_entry" ]] && continue
     _tool="${_entry%%@*}"
-    if grep -qx "$_tool" <<< "$_mise_have"; then
+    # The version asked for, not the one it resolves to. Unset is an error.
+    _have="$(mise config get -g "tools.${_tool}" 2>/dev/null || true)"
+    if [[ "$_have" == "${_entry#*@}" ]]; then
       result 'current' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo installed)"
+    elif [[ -n "$_have" && "$_was" != "was:${_have}" ]]; then
+      result 'present' "$_entry" "$(tr '\n' ' ' <<< "$_have")- yours, left alone"
     elif [[ "$DRY_RUN" == "yes" ]]; then
-      result 'would-install' "$_entry" "mise use -g $_entry"
+      result "would-$([[ -n "$_have" ]] && echo upgrade || echo install)" "$_entry" "mise use -g $_entry"
     elif mise use -g "$_entry" >/dev/null 2>&1; then
-      result 'installed' "$_entry" "$(mise current "$_tool" 2>/dev/null || echo ok)"
+      result "$([[ -n "$_have" ]] && echo upgraded || echo installed)" "$_entry" "${_have:+${_have} -> }$(mise current "$_tool" 2>/dev/null || echo ok)"
     else
       result 'failed' "$_entry" "run by hand: mise use -g $_entry"
     fi
@@ -3634,8 +3479,6 @@ FZF_TAB_PREVIEWS
         # doggo answers the same questions as dig and prints them as a table.
         # Debian has no dnsutils here, so on a fresh box this is the only one.
         echo 'command -v doggo  >/dev/null && alias dig="doggo"'
-        echo 'command -v lazygit >/dev/null && alias lg="lazygit"'
-        echo 'command -v lazydocker >/dev/null && alias lzd="lazydocker"'
         # Neovim with LazyVim is the editor: vim and vi open it, and so does
         # anything that asks $EDITOR - git, Ctrl-X Ctrl-E.
         echo 'if command -v nvim >/dev/null; then'
@@ -4034,14 +3877,12 @@ else
   done
 fi
 
-# Theme activation - k9s and lazygit
+# Theme activation - k9s
 #
 # The theme file is the repo's and is copied like every config above. The key
 # that *names* it is not: k9s rewrites its config.yaml on every quit, so that
 # file cannot be owned here. The key in it is set only when it is unset - a
 # theme you picked is a choice, the same rule the git config below follows.
-# lazygit has no separate theme file at all, so there the whole config.yml is
-# the repo's.
 
 # set_yaml_key <file> <yq path> <value> <label> [default] - set one key, only
 # when unset. yq is in the cli group on all three platforms; without it the
@@ -4118,7 +3959,7 @@ else
   set_yaml_key "$_K9S_CFG" '.k9s.liveViewAutoRefresh' 'true' 'k9s liveViewAutoRefresh' 'false'
   set_yaml_key "$_K9S_CFG" '.k9s.skipLatestRevCheck' 'true' 'k9s skipLatestRevCheck' 'false'
   # Plugins and aliases are files k9s never writes after creating them, so
-  # both are the repo's whole, like lazygit's config.yml.
+  # both are the repo's whole.
   deploy_owned_config "${K9S_SOURCE}/plugins.yaml" "$_K9S_PLUGINS" 'k9s plugins'
   deploy_owned_config "${K9S_SOURCE}/aliases.yaml" "$_K9S_ALIASES" 'k9s aliases'
 fi
@@ -4144,33 +3985,6 @@ else
                       "${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config" 'yt-dlp config'
 fi
 
-# lazygit config. Its colours live in the one config file, so there is no theme
-# to copy beside it: config.yml is the repo's, and a run replaces a copy that
-# has drifted from it. The first replacement of a config that was not ours is
-# kept as .bak - the courtesy Deploy-ManagedFile already does on Windows.
-LAZYGIT_SOURCE="${SCRIPT_DIR}/../lazygit"
-phase 'lazygit config'
-if ! command -v lazygit >/dev/null 2>&1; then
-  result 'missing' 'lazygit config' 'lazygit is not installed'
-else
-  _lazygit_dir="$(lazygit --print-config-dir 2>/dev/null || true)"
-  if [[ -z "$_lazygit_dir" ]]; then
-    result 'failed' 'lazygit config' 'lazygit --print-config-dir said nothing'
-  else
-    deploy_owned_config "${LAZYGIT_SOURCE}/config.yml" "${_lazygit_dir}/config.yml" 'lazygit config'
-  fi
-fi
-
-# lazydocker config - the same shape as lazygit's: the theme is gui.theme in
-# the one config file, so the whole file is the repo's.
-phase 'lazydocker config'
-if ! command -v lazydocker >/dev/null 2>&1; then
-  result 'missing' 'lazydocker config' 'lazydocker is not installed'
-else
-  deploy_owned_config "${SCRIPT_DIR}/../lazydocker/config.yml" \
-                      "$(lazydocker_config_dir)/config.yml" 'lazydocker config'
-fi
-
 # zsh-syntax-highlighting theme. The file only sets ZSH_HIGHLIGHT_STYLES; the
 # zsh fragment sources it just before the plugin, which keeps any style that
 # is already set. Deployed even while the fragment is off, so turning ZSH_ENABLED
@@ -4186,7 +4000,7 @@ else
 fi
 
 # eza theme. eza reads theme.yml whenever it exists and has no key that names
-# it, so the whole file is the repo's, as lazygit's config.yml is.
+# it, so the whole file is the repo's.
 phase 'eza theme'
 if ! command -v eza >/dev/null 2>&1; then
   result 'missing' 'eza theme' 'eza is not installed'

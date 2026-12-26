@@ -15,6 +15,42 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0]
+
+### Added
+
+- **Terraform**, from `mise/tools.conf`: the latest version on all three platforms.
+  A project's `mise.toml` can pin another one.
+
+### Changed
+
+- **kubectl comes from the v1.38 repository** instead of v1.37. pkgs.k8s.io
+  has one repository per minor, so apt never offered the next one by itself.
+- **.NET SDK 11** (`DOTNET_CHANNEL="11.0"`) instead of 10. Both are supported
+  until 2028-11-14. SDK 10 in `~/.dotnet` stays, and a project whose
+  `global.json` pins it still builds.
+
+### Removed
+
+- **Antigravity CLI and Ollama**, with their phases, the doctor's
+  `ollama.service` check, and `zstd` from the `dev` group, which only Ollama's
+  archive needed. Nothing installed is removed. For Antigravity: `rm
+  ~/.local/bin/agy`. For Ollama: `sudo systemctl disable --now ollama`, then
+  `sudo rm -r /etc/systemd/system/ollama.service /usr/local/bin/ollama
+  /usr/local/lib/ollama`; models are in `/usr/share/ollama`.
+- **lazygit, lazydocker and fx**, with the configs, the steps and doctor checks for
+  them, and the `lg` and `lzd` aliases. To clean up: `rm
+  ~/.local/bin/{lazygit,lazydocker,fx}` and `rm -r ~/.config/{lazygit,lazydocker}`.
+- **tflint, terraform-docs and yamllint**, unused. Nothing installed is removed.
+  To clean up: `mise unuse -g tflint`, `uv tool uninstall yamllint` and
+  `rm ~/.local/bin/terraform-docs`. ansible-lint brings its own yamllint.
+
+### Fixed
+
+- **A machine set up with Java 21 now moves to 25.** The mise step looked only at
+  whether a tool was there, so the change in 2.9.0 never reached it and it was
+  reported `current`. A version you chose yourself is left alone and reported.
+
 ## [2.9.1]
 
 ### Fixed

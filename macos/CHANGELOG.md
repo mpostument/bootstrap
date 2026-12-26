@@ -15,6 +15,34 @@ version of each is inside.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0]
+
+### Added
+
+- **Terraform**, from `mise/tools.conf`: the latest version on all three platforms.
+  A project's `mise.toml` can pin another one.
+
+### Removed
+
+- **Clip Studio Paint** from the `creative` group. The copy already installed
+  stays: `brew uninstall --cask clip-studio-paint`.
+- **Antigravity CLI, ILSpy and Ollama** from the `dev` group. Homebrew had
+  disabled the `ilspy` cask as unmaintained. Nothing installed is removed:
+  `brew uninstall --cask antigravity-cli ilspy ollama-app`.
+- **lazygit, lazydocker and fx** from the `cli` group, with the configs, the steps
+  and doctor checks for them, and the `lg` and `lzd` aliases. To clean up: `brew
+  uninstall lazygit lazydocker fx`, then delete `lazygit` and `lazydocker` under
+  `~/Library/Application Support` and `~/.config`.
+- **tflint, terraform-docs and yamllint**, unused. Nothing installed is removed.
+  To clean up: `mise unuse -g tflint`, `brew uninstall terraform-docs
+  yamllint`. ansible-lint brings its own yamllint.
+
+### Fixed
+
+- **A machine set up with Java 21 now moves to 25.** The mise step looked only at
+  whether a tool was there, so the change in 2.9.0 never reached it and it was
+  reported `current`. A version you chose yourself is left alone and reported.
+
 ## [2.9.1]
 
 ### Fixed
